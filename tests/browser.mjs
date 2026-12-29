@@ -53,8 +53,9 @@ async function chooseCheckpoint() {
 }
 async function chooseMove() {
   const control=page.getByLabel('定位旗数或策略动作')
-  for(const id of ['board','rescue','shots','tree']) {
+  for(const id of ['board','rescue','shots','tree','lead']) {
     const matches=record.moves.filter(a=>{
+      if(id==='lead')return a.kind==='fire'&&a.staticX!=null&&a.staticX!==a.x
       if(id==='shots')return a.why==='predicted impact'
       if(id==='tree')return a.why==='timing tree'
       if(a.kind==='fire'||a.why==='timing tree')return false
@@ -68,11 +69,17 @@ async function chooseMove() {
     await buttons.nth(index).click()
     await page.waitForFunction(t=>Math.abs(Number(document.querySelector('[aria-label="录像事件时间"]').value)-t)<.02,ack)
     assert.equal(await buttons.nth(index).getAttribute('aria-current'),'step')
+    if(id==='lead'){
+      const move=matches[index]
+      assert.ok((await buttons.nth(index).textContent()).includes(move.staticX+' → '+move.x))
+      await page.getByText('横坐标　静止假设 → 实际瞄准').waitFor()
+    }
     if(await page.locator('video').count()) {
       await page.waitForFunction(t=>{
         const v=document.querySelector('video')
         return v&&!v.seeking&&v.readyState>=2&&Math.abs(v.currentTime-t)<.02
       },ack)
+      if(id==='lead')await view('aim')
     }
   }
   await control.selectOption('flags')

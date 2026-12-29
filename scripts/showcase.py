@@ -7,6 +7,7 @@ import shutil
 import tempfile
 
 from dependencies import ROOT
+from evidence import checked
 from footage import digest, verify, witness
 from review import moves, rows, write_csv
 
@@ -31,7 +32,10 @@ def write_index(folder):
         raise ValueError("Decision log changed")
     data = witness(events)
     records = rows(folder)
-    timeline = moves(folder)
+    comparisons = {}
+    if "decisions.ndjson" in index["sha256"] and not index["updates"]:
+        checked(folder, comparisons)
+    timeline = moves(folder, comparisons or None)
     if (len(timeline) != sum(index["confirmed"].get(k, 0) for k in ("plant", "fire", "shovel"))
             or any(x["ack"] > run["stats"]["elapsedMs"] for x in timeline)):
         raise ValueError("Inconsistent action timeline")

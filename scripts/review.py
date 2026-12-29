@@ -8,8 +8,9 @@ import sys
 from footage import lines, confirmed_action
 
 
-def moves(folder):
+def moves(folder, comparisons=None):
     """Only confirmed board interactions, in the same wall clock as the film."""
+    remaining = dict(comparisons or {})
     receipts = {}
     for row in lines(folder/"receipts.ndjson"):
         if row["seq"] in receipts:
@@ -30,6 +31,13 @@ def moves(folder):
         result.append(dict(ms=ms, ack=ack["ms"], kind=a["kind"], r=a["r"], c=a["c"],
                            type=a.get("type", -1), why=a.get("why", ""),
                            target=a.get("target", -1), x=a.get("x", -1)))
+        if comparisons is not None and a["kind"] == "fire":
+            ref = remaining.pop(row["seq"], None)
+            if not ref or ref[:3] != (ms, a["target"], a["x"]) or ref[3] not in range(800):
+                raise ValueError("Shot has no matching stationary reference")
+            result[-1]["staticX"] = ref[3]
+    if remaining:
+        raise ValueError("Stationary reference without a confirmed shot")
     return result
 
 

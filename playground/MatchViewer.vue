@@ -22,13 +22,15 @@ const current=computed(()=>{
 })
 const chapter=computed(()=>current.value.flags)
 const checkpoint=computed(()=>wasm.details[chapter.value-1])
-type Move=typeof wasm.moves[number]
+type Move=typeof wasm.moves[number] & {staticX?:number}
+const moves:Move[]=wasm.moves
 const focus=ref('flags')
 const groups=[
-  {id:'tree',label:'决策树投放',moves:wasm.moves.filter(a=>a.why==='timing tree')},
-  {id:'shots',label:'预判开炮',moves:wasm.moves.filter(a=>a.why==='predicted impact')},
-  {id:'rescue',label:'紧急防守',moves:wasm.moves.filter(a=>[2,17,20,27,35].includes(a.type)&&a.why!=='timing tree')},
-  {id:'board',label:'阵型调整',moves:wasm.moves.filter(a=>a.kind==='shovel'||a.kind==='plant'&&![2,17,20,27,35].includes(a.type))},
+  {id:'lead',label:'预判改变瞄准点',moves:moves.filter(a=>a.kind==='fire'&&a.staticX!=null&&a.staticX!==a.x)},
+  {id:'tree',label:'决策树投放',moves:moves.filter(a=>a.why==='timing tree')},
+  {id:'shots',label:'预判开炮',moves:moves.filter(a=>a.why==='predicted impact')},
+  {id:'rescue',label:'紧急防守',moves:moves.filter(a=>[2,17,20,27,35].includes(a.type)&&a.why!=='timing tree')},
+  {id:'board',label:'阵型调整',moves:moves.filter(a=>a.kind==='shovel'||a.kind==='plant'&&![2,17,20,27,35].includes(a.type))},
 ].filter(g=>g.moves.length)
 const filtered=computed(()=>groups.find(g=>g.id===focus.value)?.moves??[])
 const active=computed(()=>{
@@ -42,7 +44,8 @@ const active=computed(()=>{
   }
   return lo-1
 })
-const describe=(a:Move)=>a.kind==='fire'?'瞄准第 '+(a.target+1)+' 路 · x '+a.x:
+const describe=(a:Move)=>focus.value==='lead'?(a.target+1)+' 路 · '+a.staticX+' → '+a.x:
+  a.kind==='fire'?'瞄准第 '+(a.target+1)+' 路 · x '+a.x:
   (a.kind==='shovel'?'铲除':plantName(a.type))+' · '+(a.r+1)+' 路 '+(a.c+1)+' 列'
 const fmt=(s:number)=>{
   const sec=Math.floor(s)
@@ -133,6 +136,7 @@ onBeforeUnmount(release)
           <option value="flags">逐旗章节</option>
           <option v-for="g in groups" :key="g.id" :value="g.id">{{g.label}} · {{g.moves.length}}</option>
         </select>
+        <div v-if="focus==='lead'" class="aim-key">横坐标　静止假设 → 实际瞄准</div>
         <div class="chapters" ref="list" aria-label="对局章节">
           <template v-if="focus==='flags'">
             <button v-for="(row,i) in entries" type="button" :key="row.ms" :aria-current="chapter===row.flags?'step':undefined"
@@ -168,6 +172,7 @@ video{background:#122830;border-radius:9px;width:100%;display:block;max-height:5
 .at-flag strong,.at-flag b{color:#173d38}
 input[type=range]{display:block;cursor:pointer;width:100%;margin:0;accent-color:#097260}
 .film-right{display:flex;flex-direction:column;gap:10px}
+.aim-key{font-size:12px;color:#47655e;padding-inline:6px}
 .film-right select{width:100%;background-color:#fff;color:#173d38;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:13px}
 .chapters{overflow:auto;max-height:min(36vh,230px);padding:4px;background:#f3f7f6;border-radius:10px}
 .attached .chapters{max-height:calc(58vh - 45px)}

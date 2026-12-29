@@ -177,7 +177,7 @@ def bind(row, event, confirmed):
             row["firstActionVideoMs"] = round(event["ms"]/5)
 
 
-def decisions(folder):
+def decisions(folder, comparisons=None):
     manifest = json.loads((folder/"run.json").read_text())
     models = ["benchmarks/policy-tree.json", "benchmarks/lead.json"]
     if manifest.get("aimModel") == "pogo":
@@ -222,11 +222,16 @@ def decisions(folder):
         if a["kind"] == "fire" and confirmed:
             if a.get("pair") and needs_vault and "vault" not in a:
                 raise ValueError("Missing vault check")
-            if "aimTracks" in state or needs_tracks:
+            traced = "aimTracks" in state or needs_tracks
+            if traced:
                 if "aimTracks" not in state or targets_for(state, a, pogo, tables) != {a["x"]}:
                     raise ValueError(f"Incorrect motion-based aim at action {e['seq']}")
                 row["recomputedShots"] += 1
             targets = stationary_targets(state, a, pogo)
+            if comparisons is not None and traced:
+                if len(targets) != 1 or e["seq"] in comparisons:
+                    raise ValueError("Ambiguous stationary reference")
+                comparisons[e["seq"]] = (e["ms"], a["target"], a["x"], next(iter(targets)))
             if a["x"] not in targets:
                 row["changedAimMin"] += 1
                 if row["firstChangedVideoMs"] is None:
@@ -235,7 +240,7 @@ def decisions(folder):
     return [rows[k] for k in sorted(rows)]
 
 
-def checked(folder):
+def checked(folder, comparisons=None):
     run, _, _ = verify(folder)
     report = json.loads((folder/"verification.json").read_text())
     if run["result"] != "goal" or report["updates"] or any(report[k] != v for k, v in run.items()):
@@ -246,7 +251,7 @@ def checked(folder):
               "summary.json", "events.ndjson", "frames.csv"):
         if digest(folder/f) != report["sha256"][f]:
             raise ValueError("Recording changed: "+f)
-    data = decisions(folder)
+    data = decisions(folder, comparisons)
     tree = report["timingTree"]
     if (sum(r["observed"] is not None for r in data) != tree["proposals"]
             or sum(r["attempts"] for r in data) != tree["actions"]

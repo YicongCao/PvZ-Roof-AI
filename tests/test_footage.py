@@ -246,6 +246,13 @@ class Timeline(unittest.TestCase):
         moves = index()
         self.assertEqual([e['kind'] for e in moves],["fire","shovel"])
         self.assertEqual((moves[0]["target"],moves[0]["x"],moves[0]["ack"]),(3,680,90))
+        result = review.moves(self.folder,{4:(80,3,680,740)})
+        self.assertEqual(result[0]["staticX"],740)
+        self.assertNotIn("staticX",result[1])
+        for refs in [{}, {4:(81,3,680,740)}, {4:(80,2,680,740)}, {4:(80,3,680,800)},
+                     {4:(80,3,680,740),5:(120,3,680,752)}]:
+            with self.assertRaisesRegex(ValueError,"reference"):
+                review.moves(self.folder,refs)
         acks.append(acks.pop() | {"ms": 115})
         with self.assertRaisesRegex(ValueError,"action clock"):
             index()

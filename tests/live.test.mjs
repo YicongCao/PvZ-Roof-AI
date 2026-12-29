@@ -187,6 +187,49 @@ test('intercept a pogo behind the usual targeting limit using the sloped roof ro
   assert.equal(interceptPogo(s,m,board(s)),undefined)
 })
 
+test('a rescue keeps a volley for vehicles in the opposite lanes',()=>{
+  const s=initial(13),m={formation:'ten',pogo:true}
+  s.wave=17
+  s.mowers=[{state:1,r:0}]
+  for(const [r,c] of formation('ten').launchers)s.plants.push({type:47,r,c,state:r===2&&c===0?37:35})
+  s.cards=[]
+  s.enemies=[{...mob(0,361,18),key:1,object:true,chilled:true,hp:420},
+    {...mob(4,782,12),key:2},{...mob(0,778,12),key:3},{...mob(3,782,12),key:4}]
+  before(s,m)
+  s.t+=120
+  const b=board(s)
+  assert.equal(interceptPogo(s,m,b),undefined)
+  assert.equal(pairedShot(s,m,b).target,3)
+  m.covered.add(3)
+  assert.equal(interceptPogo(s,m,b),undefined)
+  assert.equal(pairedShot(s,m,b).target,1)
+  m.covered.clear()
+  s.mowers=[]
+  const a=interceptPogo(s,m,b)
+  assert.equal(a.rescue,1)
+  onResult(s,a,true,m)
+  s.plants.find(p=>p.c===0&&p.type===47&&p.r===2).state=36
+  s.plants.find(p=>p.c===5&&p.type===47&&p.r===4).state=37
+  assert.equal(pairedShot(s,m,b).target,3)
+})
+
+test('save a row clear until an imp has landed and can threaten a plant',()=>{
+  const s=initial(13),m={formation:'ten'}
+  s.wave=14
+  s.sun=500
+  s.cards=[{type:20,slot:0,active:true}]
+  s.mowers=[]
+  s.plants.push({type:33,r:3,c:7})
+  s.enemies=[{...mob(3,310,24),phase:71}]
+  before(s,m)
+  const b=board(s)
+  assert.equal(sustain(s,m,b),undefined)
+  s.enemies[0].phase=72
+  assert.equal(sustain(s,m,b),undefined)
+  s.enemies[0].phase=0
+  assert.equal(sustain(s,m,b).type,20)
+})
+
 test('an approaching pogo changes the first pair without moving the other side',()=>{
   const s=initial(13),m={formation:'ten',pogo:true}
   s.wave=16

@@ -138,6 +138,11 @@ export function interceptPogo(s,m,b) {
     const y=110+85*r+20*Math.max(0,4-Math.floor((x-87)/80))
     const ready=s.plants.filter(p=>p.type===47&&p.state===37&&
       !(m.failed[key({kind:'fire',r:p.r,c:p.c})]>s.t))
+    // Keep a charged gun for the other side. Losing an intact mower
+    // is recoverable, but losing two forward guns breaks the rotation.
+    if(ready.length<=2&&b.count(47)>=8&&s.mowers.some(v=>v.r===r&&v.state===1)&&
+      s.enemies.some(v=>v.type===12&&v.x>=410&&
+        ![...m.covered].some(lane=>Math.abs(v.r-lane)<=1)))continue
     const gun=ready.find(p=>Math.hypot(x-90-80*p.c,y-105-85*p.r-20*(5-p.c))>=103)
     if(gun)return {kind:'fire',r:gun.r,c:gun.c,x,y,target:r,why:'predicted impact',rescue:e.key}
   }
@@ -161,7 +166,14 @@ export function pairedShot(s,m,b) {
   const ready=s.plants.filter(p=>p.type===47&&p.state===37&&
     !(m.failed[key({kind:'fire',r:p.r,c:p.c})]>s.t))
   if(!ready.length)return
-  for(const r of [1,3]) {
+  // After an interception in the upper lanes, fire the remaining
+  // shell toward the lower lanes before the regular upper volley.
+  const rescuedTop=m.air.some(a=>a.rescue!=null&&a.r<2)
+  const vehicles=ready.length===1?s.enemies.filter(e=>e.type===12&&e.x>=410&&e.r!==2):[]
+  const nearest=Math.min(...vehicles.map(e=>e.x))
+  const pressure=vehicles.reduce((sum,e)=>e.x>nearest+40?sum:sum+(e.r>2?1:-1),0)
+  const firstBottom=pressure===0?rescuedTop:pressure>0
+  for(const r of firstBottom?[3,1]:[1,3]) {
     if(m.covered.has(r)||m.air.some(a=>a.r===r)||savingShot(s,m,r))continue
     const side=s.enemies.filter(e=>e.x>=410&&Math.abs(e.r-r)<=1&&e.type!==20&&e.type!==24)
     if(!side.length)continue
@@ -297,7 +309,10 @@ export function sustain(s,m,b) {
   const canShovel=p=>p && ![2,4,20,27,33,47].includes(p.type)&&valid(shovel(p))&&
     (p.type!==17||!s.enemies.some(e=>e.r===p.r&&Math.abs(e.x-80-80*p.c)<175))
   const front=s.enemies.filter(e=>e.type!==20).sort((a,b)=>a.x-b.x)
-  const land=front.filter(e=>e.type!==16||e.air===0)
+  // During the throw a small imp can pass over the guns and land on
+  // a protected pumpkin. Wait for a ground position before reacting.
+  const land=front.filter(e=>(e.type!==16||e.air===0)&&
+    !(isTen(m)&&e.type===24&&(e.phase===71||e.phase===72)))
   function free(r,c) {
     return !cells[r][c].plant && valid({kind:'plant',type:33,r,c})
   }

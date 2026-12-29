@@ -162,9 +162,14 @@ export function pairedShot(s,m,b) {
     const pogo=side.filter(e=>e.type===18&&e.object&&!e.chilled&&!e.frozen)
     const limit=m.pogo&&pogo.length?Math.max(680,Math.min(720,
       4*Math.floor((Math.min(...pogo.map(e=>e.x))-56)/4))):764
-    const x=Math.min(limit,projected)
+    // A vault ends with a discrete 150-pixel step. Aiming at the
+    // cluster behind a vault can leave an exposed launcher undefended.
+    const vault=side.some(e=>e.type===3&&!e.frozen&&e.x<=716&&
+      b.cells[e.r][5].plant?.type===47&&b.cells[e.r][5].plant.c===5&&
+      (e.phase!==11||b.cells[e.r][7].pot))
+    const x=Math.min(vault?668:764,limit,projected)
     const gun=ready.find(p=>p.c===(r===1?0:5))??ready[0]
-    return {kind:'fire',r:gun.r,c:gun.c,x,y:110+85*r,target:r,why:'predicted impact',pair:true,limit}
+    return {kind:'fire',r:gun.r,c:gun.c,x,y:110+85*r,target:r,why:'predicted impact',pair:true,limit,vault}
   }
 }
 

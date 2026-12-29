@@ -123,6 +123,15 @@ def targets_for(state, a, pogo, tables):
                 limit = max(680,min(720,4*math.floor((min(fast)-56)/4)))
             if limit != a["limit"]:
                 raise ValueError("Invalid pogo aim bound")
+        if "vault" in a:
+            front = {p["r"] for p in state["plants"] if p["c"] == 5 and p["type"] == 47}
+            pots = {p["r"] for p in state["plants"] if p["c"] == 7 and p["type"] == 33}
+            vault = any(e["type"] == 3 and not e["frozen"] and e["x"] <= 716 and e["r"] in front
+                        and (e["phase"] != 11 or e["r"] in pots) for e in side)
+            if a["vault"] is not vault:
+                raise ValueError("Invalid vault exposure")
+            if vault:
+                limit = min(limit, 668)
         return {min(limit, max(floor, target)) for floor in floors}
     return {target}
 
@@ -181,6 +190,7 @@ def decisions(folder):
     pogo = manifest.get("aimModel") == "pogo"
     version = re.fullmatch(r"roof-v(\d+)\.(\d+)", manifest["policy"])
     needs_tracks = version and tuple(map(int, version.groups())) >= (1, 6)
+    needs_vault = version and tuple(map(int, version.groups())) >= (1, 15)
     rows = infer(model, lines(folder/"decisions.ndjson"))
     acks = {r["seq"]: r for r in lines(folder/"receipts.ndjson")}
     observations = iter(lines(folder/"observations.ndjson"))
@@ -210,6 +220,8 @@ def decisions(folder):
         row = rows[key]
         bind(row, e, confirmed)
         if a["kind"] == "fire" and confirmed:
+            if a.get("pair") and needs_vault and "vault" not in a:
+                raise ValueError("Missing vault check")
             if "aimTracks" in state or needs_tracks:
                 if "aimTracks" not in state or targets_for(state, a, pogo, tables) != {a["x"]}:
                     raise ValueError(f"Incorrect motion-based aim at action {e['seq']}")

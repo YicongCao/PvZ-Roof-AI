@@ -197,6 +197,23 @@ test('an approaching pogo changes the first pair without moving the other side',
   assert.deepEqual([other.target,other.limit],[3,764])
 })
 
+test('a vault near a forward gun moves the blast back from a distant group',()=>{
+  const s=initial(16),m={formation:'ten',pogo:true}
+  s.wave=13
+  for(const [r,c] of formation('ten').launchers)s.plants.push({type:47,r,c,state:37})
+  s.enemies=[{...mob(0,681,3),key:1,phase:12},{...mob(1,781,32),key:2}]
+  before(s,m)
+  s.t+=110
+  const shot=()=>pairedShot(s,m,board(s))
+  assert.equal(shot().x,668)
+  s.enemies[0].phase=11
+  assert.equal(shot().vault,false)
+  s.plants.push({type:33,r:0,c:7})
+  assert.equal(shot().vault,true)
+  s.enemies[0].frozen=true
+  assert.equal(shot().vault,false)
+})
+
 test('a frozen flag bearer beyond the damage boundary does not use both guns',()=>{
   const s=initial(5),m={formation:'ten'}
   s.wave=20

@@ -102,6 +102,17 @@ class PolicyEvidence(unittest.TestCase):
             evidence.stationary_targets(state, shot | dict(limit=720), True)
         self.assertEqual(evidence.stationary_targets(state, shot | dict(limit=764), False),{764})
 
+    def test_vault_clamp_checks_the_exposed_tile_and_actual_pot(self):
+        state = dict(plants=[dict(r=0,c=5,type=47)],aimAge=110,enemies=[
+            dict(type=3,hp=500,helmet=0,shield=0,r=0,x=681,phase=12,frozen=False)])
+        shot = dict(target=1,x=668,pair=True,vault=True,limit=764)
+        self.assertEqual(evidence.stationary_targets(state,shot,True),{668})
+        state["enemies"][0]["phase"] = 11
+        with self.assertRaisesRegex(ValueError,"vault exposure"):
+            evidence.stationary_targets(state,shot,True)
+        state["plants"].append(dict(r=0,c=7,type=33))
+        self.assertEqual(evidence.stationary_targets(state,shot,True),{668})
+
     def test_guard_shots_keep_the_forward_gun_in_range(self):
         state = dict(plants=[dict(r=1,c=5,type=47)], enemies=[
             dict(type=2, hp=270, helmet=134, shield=0, eat=False, r=1, x=574),

@@ -129,6 +129,35 @@ test('ten-cannon pairs separate lanes, use ready guns and reset on a new wave',(
   assert.equal(pairedShot(s,m,b),undefined)
 })
 
+test('a small group next to a front gun gets a shot before the first bite',()=>{
+  const s=initial(1),m={formation:'ten'}
+  s.sun=25
+  s.wave=8
+  s.plants.push({r:1,c:5,type:47,state:37},{r:3,c:5,type:47,state:37})
+  s.enemies=[{...mob(1,574,2),helmet:134,key:2}, {...mob(1,637,6),key:3}]
+  before(s,m)
+  s.t+=212
+  const a=decide(s,m)
+  assert.deepEqual([a.kind,a.target],['fire',1])
+  assert.ok(a.guard&&a.x<=668)
+  onResult(s,a,true,m)
+  assert.notEqual(decide(s,m)?.kind,'fire')
+  m.air=[]
+  s.enemies=[mob(0,574,2)]
+  assert.notEqual(decide(s,m)?.kind,'fire')
+})
+
+test('two waiting pairs leave the rest of the income plants in place',()=>{
+  const s=initial(2),m={formation:'ten'}
+  s.sun=425
+  s.cards=[34].map((type,slot)=>({type,slot,active:true}))
+  for(const r of [1,3])for(const c of [5,6])s.plants.push({type:33,r,c},{type:34,r,c})
+  for(const r of [0,1,2,3,4])for(const c of [0,1])s.plants.push({type:1,r,c})
+  assert.equal(decide(s,m),undefined)
+  s.sun=800
+  assert.equal(decide(s,m).kind,'shovel')
+})
+
 test('ten-cannon repairs prioritize a current bite and skip cold or rejected tiles',()=>{
   const s=initial(8), m={formation:'ten'}
   s.sun=150

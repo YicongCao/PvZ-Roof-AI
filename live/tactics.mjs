@@ -17,7 +17,7 @@ const classic=layout(4,3,2),rear=layout(2,4,5)
 // The central three columns of the ten-cannon layout can all take shells.
 // The outside launchers cover rows 1-3 and 3-5 on each visible wave.
 const ten={
-  launchers:[[1,5],[3,5],[2,0],[0,0],[4,0],[2,5],[0,5],[4,5],[1,0],[3,0]],
+  launchers:[[2,0],[1,5],[3,5],[0,0],[4,0],[2,5],[0,5],[4,5],[1,0],[3,0]],
   protectedCells:[[1,2],[3,2],[1,4],[3,4]],
   income:[[2,4],[0,4],[4,4],[2,2],[0,2],[4,2]],
   armor:[3,4,2].flatMap(c=>order.map(r=>[r,c])),
@@ -117,6 +117,7 @@ function artillery(s,m,foes) {
   const available=battery.filter(p=>p.state===37 && !(m.failed[key({...p,kind:'fire',type:undefined})]>s.t))
   if(!available.length||!foes.length)return
   const since=s.t-m.since
+  const exposed=new Set(battery.filter(p=>p.c===5).map(p=>p.r))
   const goals=[]
   for(const r of [1,3]) {
     const side=foes.filter(e=>Math.abs(e.r-r)<=1 && e.x>=410 && e.type!==24)
@@ -125,28 +126,36 @@ function artillery(s,m,foes) {
     const vehicle=side.some(e=>e.type===12||e.type===22)
     const problem=side.filter(e=>danger.has(e.type))
     const close=side.filter(e=>e.x<=600&&danger.has(e.type))
-    const nearest=Math.min(...problem.map(e=>e.x),790)
-    const urgent=close.length>0 || vehicle || big.length>=2
-    const score=side.length+problem.length*3+big.length*4+close.length*6+(vehicle?7:0)
+    // Before the pairs are online even ordinary enemies can eat the
+    // forward guns. Fire while a shell can still arrive before a bite.
+    const approaching=side.filter(e=>exposed.has(e.r)&&e.x<=625&&
+      (e.type!==16||!e.air)&&(e.eat||e.hp+e.helmet+e.shield>=160))
+    const nearest=Math.min(...problem.map(e=>e.x),...approaching.map(e=>e.x),790)
+    const urgent=close.length>0||vehicle||big.length>=2||approaching.length>0
+    const score=side.length+problem.length*3+big.length*4+close.length*6+
+      (vehicle?7:0)+approaching.length*7
     const mass=battery.length>=6 ? 4 : battery.length>=3 ? 7 : 11
     if(!urgent && score<mass)continue
     if(battery.length<3 && available.length===1 && !urgent && !problem.length && since<720)continue
     if(!urgent && since<355)continue
     if(urgent && since<295 && nearest>645)continue
     if(!urgent && available.length<2 && score<8)continue
-    goals.push({r,score,side})
+    goals.push({r,score,side,approaching})
   }
   goals.sort((a,b)=>b.score-a.score)
   if(!goals.length)return
   const target=goals[0]
-  const x=aim(s,m,target.side,target.r)
+  const guard=target.approaching.length>0
+  const proposed=aim(s,m,target.side,target.r)
+  const x=guard?Math.min(proposed,Math.max(580,
+    4*Math.floor((Math.min(...target.approaching.map(e=>e.x))+96)/4))):proposed
   // A click within 100 px of the selected gun can be swallowed during its
   // initial targeting delay. Prefer a more distant gun, otherwise wait.
   const launcher=available.sort((a,b)=>a.c-b.c||a.r-b.r).find(p=>
     Math.hypot(x-90-80*p.c,85*(target.r-p.r)-20*(5-p.c)+5)>=103)
   if(!launcher)return
   return {kind:'fire',r:launcher.r,c:launcher.c,x,y:110+85*target.r,
-    target:target.r,why:'predicted impact'}
+    target:target.r,why:'predicted impact',guard}
 }
 
 export function frost(s,m,b) {
@@ -269,14 +278,15 @@ export function sustain(s,m,b) {
     const giant=z.type===23||z.type===32
     const heavy=giant||z.type===12
     const impact=m.air.some(a=>Math.abs(r-a.r)<=1&&Math.abs(z.x+28-a.x)<110)
-    const limit=heavy ? 625 : danger.has(z.type)?565:450
+    const forward=cells[r][5].plant?.type===47&&cells[r][5].plant.c===5
+    const limit=heavy ? 625 : forward ? 585 : danger.has(z.type)?565:450
     if(z.x>limit || (impact && !giant && z.x>530))continue
     if(!heavy&&z.type!==24&&!danger.has(z.type)&&z.hp+z.helmet+z.shield<160&&z.x>300)continue
     const crowd=land.filter(e=>Math.abs(e.r-r)<2&&Math.abs(e.x-z.x)<135).length
     const blast=land.filter(e=>e.r===r&&e.x<660).length
     if(!heavy&&z.x>=385&&crowd<2&&!danger.has(z.type)&&!z.eat)continue
     const c=Math.max(2, Math.min(7,Math.round(z.x/80)-1))
-    const choices=z.type===12 ? (z.x<525?[20,2,17]:[17,2,20]) :
+    const choices=z.type===12 ? (z.x<(forward?605:525)?[20,2,17]:[17,2,20]) :
       (crowd>=3||giant)?[2,20,17]:blast>=2||z.x<355?[20,17,2]:[17,20,2]
     for(const type of choices) {
       if(slot(type)===undefined || s.t-(m.recent[2]??-500)<112 || s.t-(m.recent[20]??-500)<110)continue
@@ -350,6 +360,8 @@ export function sustain(s,m,b) {
     if(a)return a
   }
   if(count(44)+count(39)<5 && s.cards.some(k=>k.type===39) && s.sun<300)return
+  const queued=m.formation==='ten'&&launchers.filter(([r,c])=>
+    cells[r][c].plant?.type===34&&cells[r][c+1].plant?.type===34).length
   for(const [r,c] of launchers) {
     const parts=[cells[r][c],cells[r][c+1]]
     if(parts.some(v=>v.plant?.type===47))continue
@@ -360,6 +372,8 @@ export function sustain(s,m,b) {
       if(count(47)<4&&s.cards.some(k=>k.type===47&&k.cooldown<900)&&s.sun<800)return
       continue
     }
+    // Retain income until the prepared kernels can actually be upgraded.
+    if(queued>=2&&s.sun<750+50*count(47))continue
     if(c===0&&count(41)<4&&count(1)+2*count(41)<10)continue
     if(slot(34)===undefined)continue
     for(const v of parts) {

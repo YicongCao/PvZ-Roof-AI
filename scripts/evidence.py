@@ -86,6 +86,14 @@ def targets_for(state, a, pogo, tables):
         return result
 
     target = max(range(460, 777, 4), key=score)
+    if a.get("guard"):
+        rows = {p["r"] for p in state["plants"] if p["type"] == 47 and p["c"] == 5}
+        threats = [e["x"] for e in side if e["r"] in rows and e["x"] <= 625
+                   and (e["type"] != 16 or not e["air"])
+                   and (e["eat"] or e["hp"]+e["helmet"]+e["shield"] >= 160)]
+        if not threats or a.get("pair"):
+            raise ValueError("Missing forward threat")
+        target = min(target, max(580, 4*math.floor((min(threats)+96)/4)))
     if a.get("pair"):
         if a["x"] not in range(640, 765, 4):
             raise ValueError("Invalid paired shot")
@@ -177,7 +185,7 @@ def decisions(folder):
         row = rows[key]
         bind(row, e, confirmed)
         if a["kind"] == "fire" and confirmed:
-            if "aimTracks" in state or manifest.get("policy") == "roof-v1.6":
+            if "aimTracks" in state or manifest.get("policy") in {"roof-v1.6", "roof-v1.7"}:
                 if "aimTracks" not in state or targets_for(state, a, pogo, tables) != {a["x"]}:
                     raise ValueError(f"Incorrect motion-based aim at action {e['seq']}")
                 row["recomputedShots"] += 1

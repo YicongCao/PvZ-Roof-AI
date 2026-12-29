@@ -56,6 +56,16 @@ class PolicyEvidence(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "history"):
             evidence.lead_distance(200,enemy,track,table)
 
+    def test_guard_shots_keep_the_forward_gun_in_range(self):
+        state = dict(plants=[dict(r=1,c=5,type=47)], enemies=[
+            dict(type=2, hp=270, helmet=134, shield=0, eat=False, r=1, x=574),
+            dict(type=7, hp=270, helmet=1000, shield=0, eat=False, r=0, x=733)])
+        shot = dict(target=1,x=668,guard=True)
+        self.assertEqual(evidence.stationary_targets(state,shot,False), {668})
+        state["plants"].clear()
+        with self.assertRaisesRegex(ValueError, "forward threat"):
+            evidence.stationary_targets(state,shot,False)
+
     def test_zero_displacement_comparison_respects_row_and_pair_bounds(self):
         enemy = dict(type=0, hp=270, x=600, r=2, helmet=0, shield=0)
         state = dict(enemies=[enemy, enemy | dict(r=4,type=32,x=779),

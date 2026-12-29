@@ -325,6 +325,25 @@ test('wave-aligned inference runs once and a central pot is mandatory',()=>{
   assert.equal(timeCherry(s,m,board(s)),undefined)
 })
 
+test('a mature battery holds the freeze for the actual roof sky drop',()=>{
+  const s=initial(16),m={formation:'ten'}
+  s.sun=9990
+  s.cards=[14,35,33].map((type,slot)=>({type,slot,active:true}))
+  s.warning=true
+  s.wave=9
+  s.plants.push({type:33,r:1,c:7})
+  for(const [r,c] of formation('ten').launchers)s.plants.push({type:47,r,c,state:37})
+  before(s,m)
+  assert.equal(frost(s,m,board(s)),undefined)
+  s.wave=19
+  before(s,m)
+  const a=frost(s,m,board(s))
+  assert.deepEqual([a.type,a.r,a.c],[14,1,7])
+  s.plants.push({...a,asleep:true})
+  s.t+=500
+  assert.equal(frost(s,m,board(s)).type,35)
+})
+
 test('visible warning, coffee timing and new round reset',()=>{
   const s=initial(3),m={}
   s.cards=deckFor(3,{lastBoard:[{type:47},{type:47}]}).map((type,slot)=>({type,slot,active:true}))

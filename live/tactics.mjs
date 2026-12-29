@@ -211,6 +211,9 @@ function artillery(s,m,foes) {
 
 export function frost(s,m,b) {
   if(!s.warning||m.warnStart==null||!s.cards.some(c=>c.type===35))return
+  // The mid-round flag does not start the roof's final sky drop.
+  // Do not delay incoming groups outside the damage boundary there.
+  if(m.formation==='ten'&&s.wave===9&&b.count(47)>=8)return
   const age=s.t-m.warnStart
   const frozen=s.plants.find(p=>p.type===14&&p.asleep)
   if(frozen&&age>=494&&s.t-(m.recent[35]??-500)>320)

@@ -1,0 +1,10 @@
+{
+  "seed": 1,
+  "limit": 12000,
+  "stride": 10,
+  "policies": [
+    {"id": "early", "label": "13 秒投放", "actions": [[1300, 0, 2, 6]]},
+    {"id": "late", "label": "15.5 秒投放", "actions": [[1550, 0, 2, 6]]},
+    {"id": "hold", "label": "不投放", "actions": []}
+  ]
+}

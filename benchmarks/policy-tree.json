@@ -1,0 +1,69 @@
+{
+  "revision": "198b2155c88a92e7dc057180e2876f167b23aab9",
+  "scenario": "roof-pults-v1",
+  "decision": 900,
+  "candidates": [
+    -1,
+    950,
+    1050,
+    1150,
+    1250,
+    1300,
+    1350,
+    1450,
+    1550,
+    1650,
+    1750,
+    1850
+  ],
+  "fit": [
+    161,
+    416
+  ],
+  "minLeaf": 24,
+  "maxDepth": 3,
+  "tree": {
+    "n": 256,
+    "tick": 1250,
+    "feature": "central_front_x",
+    "cut": 681,
+    "left": {
+      "n": 224,
+      "tick": 1150,
+      "feature": "pogo",
+      "cut": 0,
+      "left": {
+        "n": 85,
+        "tick": 1150,
+        "feature": "visible",
+        "cut": 40,
+        "left": {
+          "n": 61,
+          "tick": 1150
+        },
+        "right": {
+          "n": 24,
+          "tick": 1300
+        }
+      },
+      "right": {
+        "n": 139,
+        "tick": 1250,
+        "feature": "front_x",
+        "cut": 656,
+        "left": {
+          "n": 106,
+          "tick": 1050
+        },
+        "right": {
+          "n": 33,
+          "tick": 1250
+        }
+      }
+    },
+    "right": {
+      "n": 32,
+      "tick": 1300
+    }
+  }
+}

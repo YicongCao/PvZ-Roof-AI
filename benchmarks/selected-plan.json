@@ -1,0 +1,36 @@
+{
+  "seed": 97,
+  "limit": 12000,
+  "stride": 10,
+  "policies": [
+    {
+      "id": "fit",
+      "label": "选时策略 10.5 秒",
+      "actions": [
+        [
+          1050,
+          0,
+          2,
+          6
+        ]
+      ]
+    },
+    {
+      "id": "reference",
+      "label": "固定 13 秒",
+      "actions": [
+        [
+          1300,
+          0,
+          2,
+          6
+        ]
+      ]
+    },
+    {
+      "id": "hold",
+      "label": "不投放",
+      "actions": []
+    }
+  ]
+}

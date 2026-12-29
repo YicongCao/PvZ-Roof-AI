@@ -1,0 +1,341 @@
+{
+  "revision": "198b2155c88a92e7dc057180e2876f167b23aab9",
+  "fixture": "roof-pults-v1",
+  "selected": 1050,
+  "fit": [
+    {
+      "tick": 600,
+      "n": 64,
+      "mean": 27.9363,
+      "median": 25.425,
+      "reject": 0,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 650,
+      "n": 64,
+      "mean": 27.9367,
+      "median": 25.425,
+      "reject": 0,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 700,
+      "n": 64,
+      "mean": 27.9372,
+      "median": 25.425,
+      "reject": 0,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 750,
+      "n": 64,
+      "mean": 27.9372,
+      "median": 25.425,
+      "reject": 0,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 800,
+      "n": 64,
+      "mean": 27.9369,
+      "median": 25.425,
+      "reject": 0,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 850,
+      "n": 64,
+      "mean": 28.282,
+      "median": 25.525,
+      "reject": 0,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 900,
+      "n": 64,
+      "mean": 29.073,
+      "median": 25.625,
+      "reject": 0,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 950,
+      "n": 64,
+      "mean": 28.9686,
+      "median": 25.66,
+      "reject": 0,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1000,
+      "n": 64,
+      "mean": 29.9048,
+      "median": 25.84,
+      "reject": 0,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1050,
+      "n": 64,
+      "mean": 30.1703,
+      "median": 25.84,
+      "reject": 0,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1100,
+      "n": 64,
+      "mean": 30.1423,
+      "median": 25.795,
+      "reject": 0,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1150,
+      "n": 64,
+      "mean": 30.1444,
+      "median": 25.84,
+      "reject": 0,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1200,
+      "n": 64,
+      "mean": 30.165,
+      "median": 25.84,
+      "reject": 1,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1250,
+      "n": 64,
+      "mean": 30.1664,
+      "median": 25.84,
+      "reject": 1,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1300,
+      "n": 64,
+      "mean": 30.1531,
+      "median": 25.69,
+      "reject": 3,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1350,
+      "n": 64,
+      "mean": 29.8045,
+      "median": 25.56,
+      "reject": 7,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1400,
+      "n": 64,
+      "mean": 29.5522,
+      "median": 25.46,
+      "reject": 9,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1450,
+      "n": 64,
+      "mean": 28.8888,
+      "median": 25.4,
+      "reject": 17,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1500,
+      "n": 64,
+      "mean": 28.2363,
+      "median": 25.4,
+      "reject": 25,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1550,
+      "n": 64,
+      "mean": 28.1914,
+      "median": 25.4,
+      "reject": 31,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1600,
+      "n": 64,
+      "mean": 28.0448,
+      "median": 25.4,
+      "reject": 39,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1650,
+      "n": 64,
+      "mean": 28.0433,
+      "median": 25.4,
+      "reject": 42,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1700,
+      "n": 64,
+      "mean": 27.9962,
+      "median": 25.4,
+      "reject": 42,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1750,
+      "n": 64,
+      "mean": 27.9442,
+      "median": 25.425,
+      "reject": 44,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1800,
+      "n": 64,
+      "mean": 27.93,
+      "median": 25.425,
+      "reject": 47,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1850,
+      "n": 64,
+      "mean": 27.93,
+      "median": 25.425,
+      "reject": 47,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1900,
+      "n": 64,
+      "mean": 27.93,
+      "median": 25.425,
+      "reject": 47,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1950,
+      "n": 64,
+      "mean": 27.93,
+      "median": 25.425,
+      "reject": 47,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 2000,
+      "n": 64,
+      "mean": 27.93,
+      "median": 25.425,
+      "reject": 47,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": -1,
+      "n": 64,
+      "mean": 27.93,
+      "median": 25.425,
+      "reject": 0,
+      "ignored": 0,
+      "censored": 0
+    }
+  ],
+  "test": [
+    {
+      "tick": -1,
+      "n": 64,
+      "mean": 28.3027,
+      "median": 25.5,
+      "reject": 0,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1300,
+      "n": 64,
+      "mean": 30.58,
+      "median": 25.815,
+      "reject": 0,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1550,
+      "n": 64,
+      "mean": 28.9466,
+      "median": 25.5,
+      "reject": 28,
+      "ignored": 0,
+      "censored": 0
+    },
+    {
+      "tick": 1050,
+      "n": 64,
+      "mean": 30.5914,
+      "median": 25.84,
+      "reject": 0,
+      "ignored": 0,
+      "censored": 0
+    }
+  ],
+  "paired": [
+    {
+      "reference": -1,
+      "win": 36,
+      "draw": 27,
+      "loss": 1,
+      "meanDelta": 2.2887,
+      "medianDelta": 0.09
+    },
+    {
+      "reference": 1300,
+      "win": 12,
+      "draw": 42,
+      "loss": 10,
+      "meanDelta": 0.0114,
+      "medianDelta": 0.0
+    },
+    {
+      "reference": 1550,
+      "win": 28,
+      "draw": 31,
+      "loss": 5,
+      "meanDelta": 1.6448,
+      "medianDelta": 0.0
+    }
+  ]
+}

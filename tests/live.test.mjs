@@ -1,0 +1,169 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {execFileSync} from 'node:child_process'
+import {decide,deckFor,price,board,onResult} from '../live/policy.mjs'
+import {consider,predict,timeCherry} from '../live/timing.mjs'
+import {before,frost,sustain} from '../live/tactics.mjs'
+import {observe} from '../live/observe.mjs'
+
+function initial(round=0) {
+  const plants=[]
+  for(let c=0;c<3;c++)for(let r=0;r<5;r++)plants.push({type:33,r,c,key:c*5+r})
+  return {mode:15,round,wave:0,flags:round*2,paused:false,sun:50,t:5,cursor:0,plants,
+    enemies:[],items:[],cards:deckFor(round).map((type,slot)=>({type,slot,active:true,cooldown:0}))}
+}
+function mob(r,x,type=0) {
+  return {type,r,x,hp:270,helmet:0,shield:0,air:0}
+}
+
+test('macroscopic setup and legal first click',()=>{
+  const s=initial()
+  assert.deepEqual(decide(s),{kind:'plant',r:2,c:0,slot:0,type:1,why:'income'})
+  s.sun=25
+  assert.equal(decide(s),undefined)
+  s.items=[{key:2,type:4,x:400,y:200}]
+  assert.equal(decide(s).kind,'collect')
+  s.cursor=1
+  assert.equal(decide(s).kind,'clear')
+  s.paused=true
+  assert.equal(decide(s),undefined)
+  s.paused=false
+  s.flags=2
+  assert.equal(decide(s),undefined)
+})
+
+test('seed selection is bounded across all 25 rounds and changing survivors',()=>{
+  for(let round=0;round<25;round++)for(const n of [0,1,3,5,8]) {
+    const lastBoard=[37,39,41,44,47].flatMap(type=>Array.from({length:n},()=>({type})))
+    const deck=deckFor(round,{lastBoard})
+    assert.equal(new Set(deck).size,10)
+    assert.equal(deck.length,10)
+    assert.ok(deck.every(n=>Number.isInteger(n)&&n>=0&&n<=47))
+    assert.ok(deck.includes(33))
+    if(round) {
+      assert.ok([2,14,27,35].every(n=>deck.includes(n)))
+      if(n<8)assert.ok(deck.includes(34)&&deck.includes(47))
+    }
+  }
+})
+
+test('separate base layer, escalating prices and launcher occupancy',()=>{
+  const s=initial(1)
+  s.sun=525
+  s.plants.push({r:2,c:0,type:47,state:37})
+  const b=board(s)
+  assert.equal(b.cells[2][0].pot.type,33)
+  assert.equal(b.cells[2][1].plant.type,47)
+  assert.equal(price(s,47),550)
+  assert.equal(b.slot(47),undefined)
+  s.sun=550
+  assert.equal(typeof b.slot(47),'number')
+  s.cards.find(c=>c.type===47).active=false
+  assert.equal(b.slot(47),undefined)
+})
+
+test('the deployed timing tree agrees with the native training example',()=>{
+  const raw=execFileSync('python3',['-c',[
+    "import sys,json;sys.path.insert(0,'scripts')",
+    'import policy',
+    's=policy.demo(417)["runs"][0]',
+    'print(json.dumps([next(f["enemies"] for f in s["frames"] if f["t"]==900),s["decision"]["path"]]))'
+  ].join('\n')])
+  const [enemies,expected]=JSON.parse(raw)
+  const p=predict(enemies.map(([,type,r,x])=>({type,r,x})))
+  assert.equal(p.tick,1150)
+  assert.deepEqual(p.path,expected)
+})
+
+test('wave-aligned inference runs once and a central pot is mandatory',()=>{
+  const s=initial(1)
+  s.wave=3
+  s.sun=900
+  s.enemies=[mob(1,540,23),mob(2,620,23),mob(3,610,23)].map(e=>({...e,hp:3000}))
+  const m={}
+  before(s,m)
+  s.t=304
+  consider(s,m)
+  assert.equal(m.timing,undefined)
+  s.t=306
+  consider(s,m)
+  const stamp=m.timing
+  s.t=stamp.due
+  consider(s,m)
+  assert.equal(stamp,m.timing)
+  assert.equal(timeCherry(s,m,board(s)),undefined)
+  s.plants.push({type:33,r:2,c:6})
+  assert.equal(timeCherry(s,m,board(s)).type,2)
+  m.air.push({t:s.t,r:1})
+  assert.equal(timeCherry(s,m,board(s)),undefined)
+})
+
+test('visible warning, coffee timing and new round reset',()=>{
+  const s=initial(1),m={}
+  s.sun=200
+  s.wave=19
+  s.warning=true
+  s.plants.push({type:33,r:1,c:6})
+  before(s,m)
+  const a=frost(s,m,board(s))
+  assert.equal(a.type,14)
+  onResult(s,a,true,m)
+  s.plants.push({...a,asleep:true})
+  s.t+=493
+  assert.equal(frost(s,m,board(s)),undefined)
+  s.t+=1
+  assert.equal(frost(s,m,board(s)).type,35)
+  s.warning=false
+  s.wave=0
+  s.round++
+  before(s,m)
+  assert.equal(m.warnStart,null)
+})
+
+test('an accepted shot is accounted for while airborne',()=>{
+  const s=initial(4),m={}
+  s.wave=8
+  s.sun=900
+  s.plants.push({type:47,r:2,c:0,state:37})
+  s.enemies=[mob(0,700,12),mob(1,600,22)]
+  before(s,m)
+  s.t+=360
+  const a=sustain(s,m,board(s))
+  assert.equal(a.kind,'fire')
+  onResult(s,a,true,m)
+  assert.notEqual(sustain(s,m,board(s))?.kind,'fire')
+  s.t+=450
+  before(s,m)
+  assert.equal(m.air.length,0)
+})
+
+test('observation stays within a disposable roof guest board',()=>{
+  let saves=0
+  const fields={0:15,1:2,2:1,4:0,5:0,6:0,7:-1,8:1}
+  globalThis.window={Module:{_pvzAdapterGetState:i=>fields[i],_pvzAdapterSaveNow:()=>++saves}}
+  globalThis.location={search:'?guest=0'}
+  try {
+    assert.equal(observe().flags,0)
+    assert.equal(saves,0)
+    fields[1]=3
+    assert.throws(observe,/guest/)
+    fields[0]=13
+    assert.equal(observe().mode,13)
+    assert.equal(saves,0)
+    fields[0]=15
+    fields[7]=30
+    observe()
+    assert.equal(saves,0)
+  } finally {
+    delete globalThis.window
+    delete globalThis.location
+  }
+})
+
+test('no editor calls, cloud writes or restored sessions in the player',()=>{
+  for (const file of ['run','observe','input','policy','tactics','timing','browser']) {
+    const src=readFileSync('live/'+file+'.mjs','utf8')
+    assert.doesNotMatch(src,/_gardenChange|_gardenEditor|_gardenSandbox|FS\.writeFile|_pvzCloudModeEnable/)
+  }
+})

@@ -1,0 +1,21 @@
+# Existing local installs, research exports and personal saves
+/Game/
+/Research/
+/启动屋顶练习.command
+# Pinned read-only dependencies
+/pvz-garden-hub/
+/PvZ-Emulator/
+# Reproducible build products and user-provided traces
+/.build/
+/dist/
+/runs/
+/Videos/
+node_modules/
+__pycache__/
+*.py[cod]
+.DS_Store
+.env
+.env.*
+*.pak
+*.dat
+*.v4

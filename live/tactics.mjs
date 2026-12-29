@@ -1,0 +1,239 @@
+// Roof survival controller. Coordinates are zero-based, time is in game ticks.
+// It never calls the game's editor. The caller executes at most one intent per observation.
+const order=[1,3,2,0,4]
+const launchers=[[1,4],[3,4],[2,4],[0,4],[4,4],[2,0],[0,0],[4,0]]
+const protectedCells=[[1,1],[3,1],[1,2],[3,2]]
+const income=[[1,0],[3,0],[2,2],[0,2],[4,2]]
+const danger=new Set([7,12,15,18,21,22,23,32])
+const key=a=>[a.kind,a.r,a.c,a.type].join('/')
+const shovel=p=>({kind:'shovel',r:p.r,c:p.c,key:p.key,why:'rebuild'})
+
+export function before(s,m) {
+  if(m.round!==s.round) {
+    m.round=s.round
+    m.wave=-1
+    m.failed={}
+    m.air=[]
+    m.recent={}
+  }
+  if(m.wave!==s.wave) {
+    m.wave=s.wave
+    m.since=s.t
+    m.warnStart=null
+  }
+  if(s.warning&&m.warnStart==null)m.warnStart=s.t
+  m.air=m.air.filter(a=>a.t+420>s.t)
+  m.lastBoard=s.plants
+  m.lastSun=s.sun
+}
+
+export function onResult(s,a,ok,m) {
+  if(a.kind==='collect'||a.kind==='clear'||m.round!==s.round)return
+  if(!ok) {
+    m.failed[key(a)]=s.t+(a.kind==='plant'&&a.type===33?400:85)
+    return
+  }
+  if(a.kind==='fire')m.air.push({x:a.x,r:a.target,t:s.t})
+  if(a.kind==='plant'&&[2,17,20].includes(a.type))m.recent['lane'+a.r]=s.t
+  if(a.kind==='plant'||a.kind==='fire')m.recent[a.type??47]=s.t
+}
+
+export function chooseDeck(round,m) {
+  const tiles=m.lastBoard??[]
+  const count=t=>tiles.filter(p=>p.type===t).length
+  const deck=[33,27,2,14,35]
+  if(count(47)<8)deck.push(34,47)
+  if(count(44)+count(39)<5)deck.push(39)
+  if(count(44)<5)deck.push(44)
+  if(count(37)<4)deck.push(37)
+  if(round>1&&count(41)<5)deck.push(1,41)
+  for(const type of [30,20,17,1,41,34,47,37,39,44,3])if(!deck.includes(type))deck.push(type)
+  return deck.slice(0,10)
+}
+
+function artillery(s,m,foes) {
+  const battery=s.plants.filter(p=>p.type===47)
+  const available=battery.filter(p=>p.state===37 && !(m.failed[key({...p,kind:'fire',type:undefined})]>s.t))
+  if(!available.length||!foes.length)return
+  const since=s.t-m.since
+  const goals=[]
+  for(const r of [1,3]) {
+    const side=foes.filter(e=>Math.abs(e.r-r)<=1 && e.x>=410 && e.type!==24)
+    if(!side.length||m.air.some(a=>a.r===r))continue
+    const big=side.filter(e=>e.type===23||e.type===32)
+    const vehicle=side.some(e=>e.type===12||e.type===22)
+    const problem=side.filter(e=>danger.has(e.type))
+    const close=side.filter(e=>e.x<=600&&danger.has(e.type))
+    const nearest=Math.min(...problem.map(e=>e.x),790)
+    const urgent=close.length>0 || vehicle || big.length>=2
+    const score=side.length+problem.length*3+big.length*4+close.length*6+(vehicle?7:0)
+    const mass=battery.length>=6 ? 4 : battery.length>=3 ? 7 : 11
+    if(!urgent && score<mass)continue
+    if(!urgent && since<305)continue
+    if(urgent && since<160 && nearest>680)continue
+    if(!urgent && available.length<2 && score<8)continue
+    const x=nearest<620 ? Math.max(487,Math.round(nearest+5)) : vehicle&&since>500?650:716
+    goals.push({r,score,x})
+  }
+  goals.sort((a,b)=>b.score-a.score)
+  if(!goals.length)return
+  const target=goals[0]
+  const launcher=available.sort((a,b)=>a.c-b.c||a.r-b.r)[0]
+  return {kind:'fire',r:launcher.r,c:launcher.c,x:target.x,y:110+85*target.r,
+    target:target.r,why:'incoming group'}
+}
+
+export function frost(s,m,b) {
+  if(!s.warning||m.warnStart==null||!s.cards.some(c=>c.type===35))return
+  const age=s.t-m.warnStart
+  const frozen=s.plants.find(p=>p.type===14&&p.asleep)
+  if(frozen&&age>=494&&s.t-(m.recent[35]??-500)>320)
+    return b.place(35,frozen.r,frozen.c,'wake before flag')
+  if(frozen||s.sun<150||b.slot(14)===undefined||s.wave!==19&&s.sun<400)return
+  for(const c of [6,7,5,8,4])for(const r of order) {
+    const v=b.cells[r][c]
+    if(v.pot&&!v.plant&&!(m.failed[key({kind:'plant',type:14,r,c})]>s.t))
+      return b.place(14,r,c,'freeze defense')
+  }
+  if(s.sun>=175)for(const r of order) {
+    const a=b.place(33,r,6,'freeze base')
+    if(a&&!b.cells[r][6].pot&&!(m.failed[key(a)]>s.t))return a
+  }
+}
+
+export function sustain(s,m,b) {
+  const {cells,slot,place,grow,count}=b
+  const valid=a=>a && !(m.failed[key(a)]>s.t)
+  const canShovel=p=>p && ![2,4,17,20,27,33,47].includes(p.type)&&valid(shovel(p))
+  const front=s.enemies.filter(e=>e.type!==20).sort((a,b)=>a.x-b.x)
+  const land=front.filter(e=>e.type!==16||e.air===0)
+  function free(r,c) {
+    return !cells[r][c].plant && valid({kind:'plant',type:33,r,c})
+  }
+  function quick(type,r,c,why) {
+    if(slot(type)===undefined)return
+    for(const pos of [c,6,7,5,8,4,3,2]) {
+      if(!free(r,pos))continue
+      const a=grow(type,r,pos,why)
+      if(valid(a))return a
+    }
+  }
+  const flying=front.filter(e=>e.type===16&&e.air>0)
+  if(flying.length&&flying[0].x<450) {
+    for(const r of order) {
+      const a=quick(27,r,6,'air defense')
+      if(a)return a
+    }
+  }
+  const rocket=artillery(s,m,front)
+  if(rocket)return rocket
+  for(const z of land) {
+    const r=z.r
+    if(s.t-(m.recent['lane'+r]??-500)<330)continue
+    if(s.plants.some(p=>p.r===r&&[2,17,20].includes(p.type)&&Math.abs(80+p.c*80-z.x)<175))continue
+    const giant=z.type===23||z.type===32
+    const heavy=giant||z.type===12
+    const impact=m.air.some(a=>Math.abs(r-a.r)<=1&&Math.abs(z.x+28-a.x)<110)
+    const limit=heavy ? 625 : danger.has(z.type)?565:450
+    if(z.x>limit || (impact && !giant && z.x>530))continue
+    if(!heavy&&z.type!==24&&!danger.has(z.type)&&z.hp+z.helmet+z.shield<160)continue
+    const crowd=land.filter(e=>Math.abs(e.r-r)<2&&Math.abs(e.x-z.x)<135).length
+    const blast=land.filter(e=>e.r===r&&e.x<660).length
+    if(!heavy&&z.x>=385&&crowd<2&&!danger.has(z.type)&&!z.eat)continue
+    const c=Math.max(2, Math.min(7,Math.round(z.x/80)-1))
+    const choices=(crowd>=3||giant)?[2,20,17]:blast>=2||z.x<355?[20,17,2]:[17,20,2]
+    for(const type of choices) {
+      if(slot(type)===undefined || s.t-(m.recent[2]??-500)<112 || s.t-(m.recent[20]??-500)<110)continue
+      if(type===20) {
+        const a=quick(type,r,6,'clear row')
+        if(a)return a
+      } else if(type===2) {
+        for(const j of [r,r-1,r+1]) {
+          if(j<0||j>=5)continue
+          for(const k of [c,c+1,c-1]) {
+            if(k<0||k>8||!free(j,k))continue
+            const a=grow(2,j,k,'group defense')
+            if(valid(a))return a
+          }
+        }
+      } else {
+        if(z.x<390)continue
+        for(const j of [c-1,c,c+1]) {
+          if(!free(r,j)||Math.abs(z.x-(80+j*80))>140)continue
+          const a=grow(17,r,j,'intercept')
+          if(valid(a))return a
+        }
+      }
+    }
+  }
+  // Restore a pot before spending a card on the top layer.
+  if(s.wave===19 && s.sun<245 && s.cards.some(c=>c.type===14))return
+  for(const c of [0,1,2,3,4,5])for(const r of order) {
+    if(cells[r][c].pot || land.some(e=>e.r===r&&e.x<c*80+140))continue
+    const a=place(33,r,c,'restore base')
+    if(valid(a))return a
+  }
+  for(const r of order) {
+    const v=cells[r][3]
+    const a=v.plant?.type===39?place(44,r,3,'slow'):!v.plant?grow(39,r,3,'restore splash'):undefined
+    if(valid(a))return a
+  }
+  for(const [r,c] of protectedCells) {
+    const v=cells[r][c]
+    if(v.plant?.type===37||slot(37)===undefined||(c===2&&cells[r][3].plant?.type!==44))continue
+    const a=v.plant?canShovel(v.plant)&&shovel(v.plant):grow(37,r,c,'protect from above')
+    if(valid(a))return a
+  }
+  for(const [r,c] of income) {
+    const v=cells[r][c]
+    if(v.plant?.type===41)continue
+    if(c===2&&!cells[r][3].plant)continue
+    if(v.plant?.type===1) {
+      const a=place(41,r,c,'double income')
+      if(valid(a))return a
+    } else if(slot(1)!==undefined){
+      const a=v.plant?canShovel(v.plant)&&shovel(v.plant):grow(1,r,c,'income')
+      if(valid(a))return a
+    }
+  }
+  const armor=[...protectedCells,...income,...order.map(r=>[r,3])]
+  const shield=()=>{
+    for(const [r,c] of armor) {
+      const v=cells[r][c]
+      if(!v.plant || v.shell&&v.shell.hp>1150 || ![37,41,44].includes(v.plant.type))continue
+      const a=place(30,r,c,'protect core')
+      if(valid(a))return a
+    }
+  }
+  if(front.some(e=>e.type===24)) {
+    const a=shield()
+    if(a)return a
+  }
+  if(count(44)+count(39)<5 && s.cards.some(k=>k.type===39) && s.sun<300)return
+  for(const [r,c] of launchers) {
+    const parts=[cells[r][c],cells[r][c+1]]
+    if(parts.some(v=>v.plant?.type===47))continue
+    if(parts.every(v=>v.plant?.type===34)) {
+      const a=place(47,r,c,'upgrade pair')
+      if(valid(a))return a
+      if(count(47)<4&&s.cards.some(k=>k.type===47&&k.cooldown<900)&&s.sun<800)return
+      continue
+    }
+    if(c===0&&count(41)<4&&count(1)+2*count(41)<10)continue
+    if(slot(34)===undefined)continue
+    for(const v of parts) {
+      if(v.plant?.type===34)continue
+      const a=v.plant?canShovel(v.plant)&&shovel(v.plant):grow(34,r,v.c,'build pair')
+      if(valid(a))return a
+    }
+  }
+  if(s.sun>=375||count(47)>=6) {
+    const a=shield()
+    if(a)return a
+  }
+  if(s.sun>125)for(const r of order) {
+    if(cells[r][6].pot||land.some(e=>e.r===r&&e.x<650))continue
+    const a=place(33,r,6,'reserve tile')
+    if(valid(a))return a
+  }
+}

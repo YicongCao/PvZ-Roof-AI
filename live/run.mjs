@@ -1,0 +1,151 @@
+import { mkdirSync,writeFileSync,appendFileSync,readFileSync,renameSync } from 'node:fs'
+import {createHash} from 'node:crypto'
+import { join } from 'node:path'
+import {setTimeout as wait} from 'node:timers/promises'
+import {fileURLToPath} from 'node:url'
+import {launch,state,engine} from './browser.mjs'
+import {enterRoof} from './input.mjs'
+import {observe} from './observe.mjs'
+import {capture} from './capture.mjs'
+import * as policy from './policy.mjs'
+
+const root=fileURLToPath(new URL('..',import.meta.url))
+const base=join(root,'runs','guest')
+const label=process.argv[2]||new Date().toISOString().replace(/[:.]/g,'-')
+if(!/^[a-zA-Z0-9_-]+$/.test(label))throw Error('Use a new run name')
+const target=Number(process.env.GOAL||50)
+if(!Number.isInteger(target)||target<1||target>50)throw Error('Expected 1..50 flags')
+const dir=join(base,label)
+mkdirSync(base,{recursive:true})
+mkdirSync(dir)
+const save=(name,s)=>writeFileSync(join(dir,name+'.json'),JSON.stringify(s,null,2)+'\n')
+const emit=(name,s)=>appendFileSync(join(dir,name+'.ndjson'),JSON.stringify(s)+'\n')
+const start=new Date().toISOString()
+const {browser,page}=await launch()
+let film,final,highest=-1,previous='',lastStamp=0,lastProgress=0,plays=0,clicks=0
+let seq=0,stopping=false
+process.once('SIGINT',()=>{stopping=true})
+const log=(kind,details={})=>{
+  const evt={ms:film?.clock()??0,kind,...details}
+  console.log(JSON.stringify(evt))
+  emit('events',evt)
+}
+const shot=async name=>page.screenshot({path:join(dir,name+'.png'),timeout:6000})
+const sourceFiles=['browser','capture','input','observe','policy','run','tactics','timing'].map(name=>'live/'+name+'.mjs')
+sourceFiles.push('benchmarks/policy-tree.json')
+const sources=Object.fromEntries(sourceFiles.map(path=>[path,
+  createHash('sha256').update(readFileSync(join(root,path))).digest('hex')]))
+const manifest={start,engine,target,policy:policy.version,session:'full_unlock guest',mode:15,sources}
+save('run',manifest)
+try {
+  const ctrl=await enterRoof(page)
+  film=await capture(page,dir)
+  log('entered',await state(page))
+  await shot('start')
+  const policyState={}
+  let nextDeck, lastRound=-1, lastWave, lastStage, clockTick=-1, lastAction=null
+  let overrun=0
+  while(!stopping) {
+    const s=await page.evaluate(observe)
+    const ms=film.clock()
+    film.health()
+    if(s?.mode!==15||s.scene===4){
+      log('exit',{scene:s?.scene,mode:s?.mode})
+      final=s?.scene===4?'lost':'left'
+      break
+    }
+    if(s.flags>=0&&s.flags!==highest) {
+      if(s.flags!==highest+1)throw Error('Incomplete or non-monotone flag sequence '+highest+' to '+s.flags)
+      highest=s.flags
+      log('flag',{flags:s.flags,round:s.round,wave:s.wave,scene:s.scene})
+      if(highest===target){final='goal';break}
+    }
+    if(lastWave!==s.wave||lastStage!==s.round) {
+      lastWave=s.wave
+      lastStage=s.round
+      log('wave',{round:s.round,wave:s.wave,flags:s.flags,sun:s.sun,t:s.t})
+      lastProgress=ms
+    }
+    if(s.scene===2 && s.round>lastRound) {
+      if(s.round!==0)await wait(5500)
+      nextDeck=policy.deckFor(s.round,policyState)
+      log('choose',{round:s.round,deck:nextDeck})
+      await ctrl.choose(nextDeck)
+      lastRound=s.round
+      lastProgress=film.clock()
+      await wait(900)
+      continue
+    }
+    if(ms>lastProgress+70000)throw Error('Board stalled')
+    if(!s.cards || s.paused) {
+      await wait(220)
+      continue
+    }
+    if(s.t!==clockTick){lastProgress=ms;clockTick=s.t}
+    if(s.round!==lastRound)throw Error('Unexpected new round')
+    if(!nextDeck.every((k,i)=>s.cards[i]?.type===k))throw Error('Unexpected seed bank')
+    if(!seq) {
+      if(s.sun!==50||s.wave!==0||s.flags!==0||s.plants.length!==15||
+        s.plants.some(p=>p.type!==33||p.c>2)||s.mowers.length!==5)
+        throw Error('Unexpected roof opening')
+      log('opening',{t:s.t,sun:s.sun,pots:s.plants.length,mowers:s.mowers.length})
+    }
+    if(lastAction) {
+      const a=lastAction.action
+      let ok=true
+      if(a.kind==='plant')ok=lastAction.sent&&(!s.cards[a.slot].active||s.plants.some(p=>p.type===a.type&&p.r===a.r&&p.c===a.c))
+      if(a.kind==='fire')ok=s.plants.some(p=>p.type===47&&p.r===a.r&&p.c===a.c&&p.state!==37)
+      if(a.kind==='collect')ok=!s.items.some(v=>v.key===a.key)
+      if(a.kind==='shovel')ok=!s.plants.some(p=>p.key===a.key)
+      const receipt={ms,seq:lastAction.seq,t:s.t,ok,sun:s.sun,cursor:s.cursor}
+      emit('receipts',receipt)
+      policy.onResult?.(s,a,ok,policyState)
+      if(!ok&&a.kind!=='collect')log('miss',{...receipt,action:a})
+      lastAction=null
+    }
+    const previousDecision=policyState.timing
+    const a=policy.decide(s,policyState)
+    if(policyState.timing!==previousDecision)emit('decisions',{ms,seq,...policyState.timing})
+    if(!lastStamp||ms-lastStamp>=1000||a&&a.kind!=='collect') {
+      const output={ms,seq,...s}
+      emit('observations',output)
+      writeFileSync(join(dir,'current.tmp'),JSON.stringify(output))
+      renameSync(join(dir,'current.tmp'),join(dir,'current.json'))
+      lastStamp=ms
+    }
+    if(a) {
+      const sent=await ctrl.send(a)
+      const obj={ms,seq,t:s.t,round:s.round,wave:s.wave,sun:s.sun,action:a,sent}
+      emit('inputs',obj)
+      lastAction=obj
+      if (a.kind!=='collect') {
+        const txt=JSON.stringify(a)
+        overrun=txt===previous?overrun+1:0
+        if(!overrun||overrun%60===0)log('act',obj)
+        previous=txt
+        plays++
+      }
+      clicks++
+    }
+    seq++
+    await wait(a?.kind==='collect'?55:145)
+  }
+  final??='stopped'
+  await wait(2300)
+  await shot('finish')
+  await wait(1900)
+} catch(e) {
+  final='error'
+  log('error',{reason:String(e).slice(0,300)})
+  await shot('error').catch(()=>{})
+  process.exitCode=1
+} finally {
+  try {
+    const stats=film&&await film.finish()
+    const summary={...manifest,end:new Date().toISOString(),result:final,highest,plays,clicks,observations:seq,stats}
+    save('summary',summary)
+    log('summary',summary)
+  } finally {
+    await browser.close()
+  }
+}

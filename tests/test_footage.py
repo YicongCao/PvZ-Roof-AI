@@ -38,6 +38,21 @@ class PolicyEvidence(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"Repeated"):
             evidence.infer(self.model,[self.row,self.row])
 
+    def test_zero_displacement_comparison_respects_row_and_pair_bounds(self):
+        enemy = dict(type=0, hp=270, x=600, r=2, helmet=0, shield=0)
+        state = dict(enemies=[enemy, enemy | dict(r=4,type=32,x=779),
+                             enemy | dict(type=24,x=590)])
+        shot = dict(target=1,x=652)
+        self.assertEqual(evidence.stationary_targets(state,shot,False), {664})
+        self.assertEqual(evidence.stationary_targets(state,shot | dict(pair=True),False), {664,720})
+        enemy["x"] = 799
+        self.assertEqual(evidence.stationary_targets(state,shot | dict(pair=True),True), {764})
+        with self.assertRaisesRegex(ValueError, "Invalid paired"):
+            evidence.stationary_targets(state,shot | dict(pair=True,x=616),True)
+        enemy["r"] = 4
+        with self.assertRaisesRegex(ValueError, "without a target"):
+            evidence.stationary_targets(state,shot,False)
+
 
 class Timeline(unittest.TestCase):
     def setUp(self):

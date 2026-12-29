@@ -21,7 +21,7 @@ const parts = new Set([...allowed,...excluded])
 const extra = new Set(['engine-wasm-9982efa2541c69b4','lang-zh-9a641a0f1ae8862e','lang-en-499d1c7c3fcf535a'])
 
 // The guest engine expects decodable effects even at volume zero. Supply
-// 50 ms of locally generated digital silence in the required audio slots.
+// locally generated digital silence in the required audio slots.
 // Only byte positions for this exact public manifest are retained.
 const oggPositions=[
   9082,37404,77542,113189,140368,164941,190284,214888,235024,257833,
@@ -46,10 +46,27 @@ function silence(format) {
   if(bytes.length>(format==='ogg'?3387:2810))throw Error('Unexpected silence encoding')
   return bytes.map(b=>b^247)
 }
+// A streaming decoder may seek to the very end of a looping sound. Give
+// these slots a full silent Vorbis stream with no trailing bytes. Adjust
+// comment padding for the container's lacing overhead, never its samples.
+function loopSilence(size) {
+  let padding=512
+  for(let i=0;i<6&&padding>=0&&padding<size;i++) {
+    const b=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','anullsrc=r=8000:cl=mono',
+      '-t','16','-c:a','libvorbis','-q:a','-1','-metadata','comment='+'0'.repeat(padding),'-f','ogg','-'])
+    if(b.length===size)return b.map(x=>x^247)
+    padding+=size-b.length
+  }
+  throw Error('Cannot fit silent stream to this guest build')
+}
 function emptyAudio() {
   const data=Buffer.alloc(40765507-16*2097152,247)
   const ogg=silence('ogg'),au=silence('au')
   for (const offset of oggPositions) ogg.copy(data,offset)
+  for(const offset of [392076,1451935,4665482]) {
+    const end=oggPositions[oggPositions.indexOf(offset)+1]
+    loopSilence(end-offset).copy(data,offset)
+  }
   for (const offset of [387851,5248770]) au.copy(data,offset)
   return {ogg,parts:excluded.map((_,i)=>gzipSync(data.subarray(i*2097152,(i+1)*2097152)))}
 }

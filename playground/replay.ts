@@ -137,7 +137,11 @@ export function adjacent(times:number[], t:number, direction:number) {
 
 export const sec=(t:number)=>(t/100).toFixed(2)
 export const endLabel={lost:'失守',cutoff:'采样截止',round_end:'轮次结束'}
-const names:Record<number,string>={1:'向日葵',2:'樱桃炸弹',3:'坚果墙',17:'窝瓜',20:'火爆辣椒',30:'南瓜头',32:'卷心菜投手',33:'花盆',34:'玉米投手',39:'西瓜投手'}
+const names:Record<number,string>={
+  1:'向日葵',2:'樱桃炸弹',3:'坚果墙',4:'土豆雷',14:'寒冰菇',17:'窝瓜',20:'火爆辣椒',27:'三叶草',
+  30:'南瓜头',32:'卷心菜投手',33:'花盆',34:'玉米投手',35:'咖啡豆',37:'叶子保护伞',39:'西瓜投手',
+  41:'双子向日葵',44:'冰西瓜',47:'玉米加农炮'
+}
 export const plantName=(type:number)=>names[type] ?? '植物 '+type
 const foes=['普通','摇旗','路障','撑杆','铁桶','读报','铁门','橄榄球','舞王','伴舞','鸭子','潜水','冰车','雪橇','海豚','小丑','气球','矿工','跳跳','雪人','蹦极','梯子','投石车','巨人','小鬼']
 export const enemyName=(type:number)=>foes[type] ?? (type===32?'红眼巨人':'敌人 '+type)

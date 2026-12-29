@@ -8,7 +8,7 @@ import tempfile
 
 from dependencies import ROOT
 from footage import digest, verify, witness
-from review import rows, write_csv
+from review import moves, rows, write_csv
 
 INDEX = ROOT / "benchmarks" / "wasm.json"
 VIDEOS = ROOT / "Videos"
@@ -31,6 +31,10 @@ def write_index(folder):
         raise ValueError("Decision log changed")
     data = witness(events)
     records = rows(folder)
+    timeline = moves(folder)
+    if (len(timeline) != sum(index["confirmed"].get(k, 0) for k in ("plant", "fire", "shovel"))
+            or any(x["ack"] > run["stats"]["elapsedMs"] for x in timeline)):
+        raise ValueError("Inconsistent action timeline")
     if data != json.loads((folder / "checkpoints.json").read_text()):
         raise ValueError("Mismatched checkpoint record")
     if (len(flags) != len(index["videoFlagMs"]) or index["waves"] != index["highest"]*10
@@ -57,6 +61,7 @@ def write_index(folder):
         "confirmed": index["confirmed"], "timingTree": index["timingTree"], **run["stats"],
     }
     data["details"] = records
+    data["moves"] = timeline
     INDEX.parent.mkdir(exist_ok=True)
     INDEX.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False)+"\n")
     with INDEX.with_name("wasm-flags.csv").open("w", newline="", encoding="utf-8") as f:

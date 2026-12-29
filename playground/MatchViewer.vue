@@ -2,6 +2,7 @@
 import {computed, onBeforeUnmount, ref, watch} from 'vue'
 import {parseWitness, download} from './hub'
 import {wasm} from './generated'
+import {plantName} from './replay'
 
 const props=defineProps<{open:boolean}>()
 const record=parseWitness(wasm)
@@ -21,14 +22,36 @@ const current=computed(()=>{
 })
 const chapter=computed(()=>current.value.flags)
 const checkpoint=computed(()=>wasm.details[chapter.value-1])
+type Move=typeof wasm.moves[number]
+const focus=ref('flags')
+const groups=[
+  {id:'tree',label:'决策树投放',moves:wasm.moves.filter(a=>a.why==='timing tree')},
+  {id:'shots',label:'预判开炮',moves:wasm.moves.filter(a=>a.why==='predicted impact')},
+  {id:'rescue',label:'紧急防守',moves:wasm.moves.filter(a=>[2,17,20,27,35].includes(a.type)&&a.why!=='timing tree')},
+  {id:'board',label:'阵型调整',moves:wasm.moves.filter(a=>a.kind==='shovel'||a.kind==='plant'&&![2,17,20,27,35].includes(a.type))},
+].filter(g=>g.moves.length)
+const filtered=computed(()=>groups.find(g=>g.id===focus.value)?.moves??[])
+const active=computed(()=>{
+  if(focus.value==='flags')return chapter.value
+  const list=filtered.value, wall=time.value*5000
+  let lo=0,hi=list.length
+  while(lo<hi) {
+    const mid=(lo+hi)>>>1
+    if(list[mid].ack<=wall)lo=mid+1
+    else hi=mid
+  }
+  return lo-1
+})
+const describe=(a:Move)=>a.kind==='fire'?'瞄准第 '+(a.target+1)+' 路 · x '+a.x:
+  (a.kind==='shovel'?'铲除':plantName(a.type))+' · '+(a.r+1)+' 路 '+(a.c+1)+' 列'
 const fmt=(s:number)=>{
   const sec=Math.floor(s)
   const h=Math.floor(sec/3600)
   const part=(n:number)=>String(n).padStart(2,'0')
   return (h?h+':':'')+part(Math.floor(sec/60)%60)+':'+part(sec%60)
 }
-function seek(target:number) {
-  time.value=target===0 ? 0 : Math.min(film.duration, target+0.04)
+function seek(target:number,offset=0.04) {
+  time.value=target===0 ? 0 : Math.min(film.duration, target+offset)
   if(video.value && ready.value) video.value.currentTime=time.value
 }
 function onLoaded() {
@@ -61,9 +84,10 @@ function update(){
   if(ready.value&&video.value)time.value=video.value.currentTime
 }
 watch(()=>props.open, open=>{if(!open)video.value?.pause()})
-watch(chapter,()=>{
+watch([active,focus],()=>{
   const root=list.value, row=root?.querySelector<HTMLElement>('[aria-current="step"]')
-  if(!root || !row)return
+  if(!root)return
+  if(!row){root.scrollTop=0;return}
   const d=row.getBoundingClientRect().top-root.getBoundingClientRect().top
   if(d<0 || d+row.offsetHeight>root.clientHeight) root.scrollTop+=d-root.clientHeight/2
 },{flush:'post'})
@@ -105,11 +129,23 @@ onBeforeUnmount(release)
         </div>
       </div>
       <div class="film-right">
+        <select v-model="focus" aria-label="定位旗数或策略动作">
+          <option value="flags">逐旗章节</option>
+          <option v-for="g in groups" :key="g.id" :value="g.id">{{g.label}} · {{g.moves.length}}</option>
+        </select>
         <div class="chapters" ref="list" aria-label="对局章节">
-          <button v-for="(row,i) in entries" type="button" :key="row.ms" :aria-current="chapter===row.flags?'step':undefined"
-            @click="seek(i?row.ms/5000:0)">
-            <span>{{i?'完成 '+row.flags+' 旗':'开局选卡'}}</span><time>{{fmt(i?row.ms/5000:0)}}</time>
-          </button>
+          <template v-if="focus==='flags'">
+            <button v-for="(row,i) in entries" type="button" :key="row.ms" :aria-current="chapter===row.flags?'step':undefined"
+              @click="seek(i?row.ms/5000:0)">
+              <span>{{i?'完成 '+row.flags+' 旗':'开局选卡'}}</span><time>{{fmt(i?row.ms/5000:0)}}</time>
+            </button>
+          </template>
+          <template v-else>
+            <button v-for="(a,i) in filtered" type="button" :key="a.ms" :aria-current="active===i?'step':undefined"
+              @click="seek(a.ack/5000,0.005)">
+              <span>{{describe(a)}}</span><time>{{fmt(a.ack/5000)}}</time>
+            </button>
+          </template>
         </div>
         <button type="button" class="outline save-log" @click="download(record,'roof-'+flags+'-checkpoints.json')">导出逐波记录</button>
       </div>
@@ -118,7 +154,7 @@ onBeforeUnmount(release)
 </template>
 <style scoped>
 .run-info{margin:8px 0 18px;color:#557069;font-size:13px;line-height:1.65}
-.player-grid{display:grid;grid-template-columns:minmax(0,1fr) 198px;gap:20px}
+.player-grid{display:grid;grid-template-columns:minmax(0,1fr) 224px;gap:20px}
 .film-left,.film-right{min-width:0}
 video{background:#122830;border-radius:9px;width:100%;display:block;max-height:58vh;aspect-ratio:1280/1020}
 .pick-film{display:grid;place-content:center;text-align:center;border:1px dashed #adcbc1;background:#f4f9f7;border-radius:9px;min-height:152px;padding:14px}
@@ -131,10 +167,12 @@ video{background:#122830;border-radius:9px;width:100%;display:block;max-height:5
 .at-flag{display:flex;flex-wrap:wrap;gap:6px 15px;font-size:12px;color:#42635d;padding-top:10px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
 .at-flag strong,.at-flag b{color:#173d38}
 input[type=range]{display:block;cursor:pointer;width:100%;margin:0;accent-color:#097260}
-.film-right{display:flex;flex-direction:column;gap:14px}
+.film-right{display:flex;flex-direction:column;gap:10px}
+.film-right select{width:100%;background-color:#fff;color:#173d38;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:13px}
 .chapters{overflow:auto;max-height:min(36vh,230px);padding:4px;background:#f3f7f6;border-radius:10px}
-.attached .chapters{max-height:58vh}
-.chapters button{width:100%;padding:10px 11px;font-size:13px;font-weight:500}
+.attached .chapters{max-height:calc(58vh - 45px)}
+.chapters button{width:100%;padding:10px 9px;font-size:13px;font-weight:500;text-align:left;line-height:1.45}
+.chapters time{font-size:12px;flex:none}
 .chapters button[aria-current=step]{background:#d6f4e9;color:#045542;font-weight:650}
 [role=alert]{color:#ad481d}
 @media(max-width:690px){

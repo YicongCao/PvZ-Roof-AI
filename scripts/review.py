@@ -8,6 +8,31 @@ import sys
 from footage import lines
 
 
+def moves(folder):
+    """Only confirmed board interactions, in the same wall clock as the film."""
+    receipts = {}
+    for row in lines(folder/"receipts.ndjson"):
+        if row["seq"] in receipts:
+            raise ValueError("Duplicate action receipt")
+        receipts[row["seq"]] = row
+    result = []
+    for row in lines(folder/"inputs.ndjson"):
+        a, ms = row["action"], row["ms"]
+        ack = receipts.get(row["seq"])
+        if not (row["sent"] and ack and ack["ok"] and a["kind"] in ("plant", "fire", "shovel")):
+            continue
+        if ack["ms"] < ms or (result and result[-1]["ack"] > ms):
+            raise ValueError("Inconsistent action clock")
+        if a["r"] not in range(5) or a["c"] not in range(9):
+            raise ValueError("Action outside roof board")
+        if a["kind"] == "fire" and (a["target"] not in range(5) or not 0 <= a["x"] < 800):
+            raise ValueError("Invalid shot target")
+        result.append(dict(ms=ms, ack=ack["ms"], kind=a["kind"], r=a["r"], c=a["c"],
+                           type=a.get("type", -1), why=a.get("why", ""),
+                           target=a.get("target", -1), x=a.get("x", -1)))
+    return result
+
+
 def rows(folder):
     events = list(lines(folder/"events.ndjson"))
     flags = [e for e in events if e["kind"] == "flag"]

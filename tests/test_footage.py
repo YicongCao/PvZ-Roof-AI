@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"scripts"))
 import footage
+import review
 
 
 class Timeline(unittest.TestCase):
@@ -80,6 +81,29 @@ class Timeline(unittest.TestCase):
         self.frames[7] = "7,100,0"
         with self.assertRaisesRegex(ValueError, "not sequential"):
             self.check_trace()
+
+    def test_strategy_index_requires_observed_actions(self):
+        inputs = [
+            dict(seq=1,ms=1,sent=True,action=dict(kind="collect")),
+            dict(seq=2,ms=20,sent=False,action=dict(kind="plant")),
+            dict(seq=3,ms=50,sent=True,action=dict(kind="plant")),
+            dict(seq=4,ms=80,sent=True,action=dict(kind="fire",r=1,c=4,target=3,x=680,why="predicted impact")),
+            dict(seq=5,ms=120,sent=True,action=dict(kind="shovel",r=3,c=2)),
+        ]
+        acks = [dict(seq=e["seq"],ms=e["ms"]+10,ok=e["seq"]!=3) for e in inputs]
+        (self.folder/"inputs.ndjson").write_text("\n".join(map(json.dumps,inputs)))
+        def index():
+            (self.folder/"receipts.ndjson").write_text("\n".join(map(json.dumps,acks)))
+            return review.moves(self.folder)
+        moves = index()
+        self.assertEqual([e['kind'] for e in moves],["fire","shovel"])
+        self.assertEqual((moves[0]["target"],moves[0]["x"],moves[0]["ack"]),(3,680,90))
+        acks.append(acks.pop() | {"ms": 115})
+        with self.assertRaisesRegex(ValueError,"action clock"):
+            index()
+        acks.append(acks[0])
+        with self.assertRaisesRegex(ValueError,"Duplicate"):
+            index()
 
     def test_interruption_never_yields_a_success(self):
         self.run["stats"]["interrupted"] = True

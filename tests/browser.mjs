@@ -51,6 +51,32 @@ async function chooseCheckpoint() {
   assert.equal(await page.locator('.run-actions b').textContent(),last.flags+' / '+last.flags+' 旗')
   assert.ok(Math.abs(Number(await page.getByLabel('录像事件时间').inputValue())-last.ms/5000)<.08)
 }
+async function chooseMove() {
+  const control=page.getByLabel('定位旗数或策略动作')
+  for(const id of ['board','rescue','shots','tree']) {
+    const matches=record.moves.filter(a=>{
+      if(id==='shots')return a.why==='predicted impact'
+      if(id==='tree')return a.why==='timing tree'
+      if(a.kind==='fire'||a.why==='timing tree')return false
+      return [2,17,20,27,35].includes(a.type)===(id==='rescue')
+    })
+    if(!matches.length)continue
+    await control.selectOption(id)
+    const buttons=page.locator('.chapters button')
+    assert.equal(await buttons.count(),matches.length)
+    const index=Math.floor(matches.length/2),ack=matches[index].ack/5000
+    await buttons.nth(index).click()
+    await page.waitForFunction(t=>Math.abs(Number(document.querySelector('[aria-label="录像事件时间"]').value)-t)<.02,ack)
+    assert.equal(await buttons.nth(index).getAttribute('aria-current'),'step')
+    if(await page.locator('video').count()) {
+      await page.waitForFunction(t=>{
+        const v=document.querySelector('video')
+        return v&&!v.seeking&&v.readyState>=2&&Math.abs(v.currentTime-t)<.02
+      },ack)
+    }
+  }
+  await control.selectOption('flags')
+}
 try {
   await page.goto(localFile('dist/roof-replay.html'))
   await by('播放').waitFor()
@@ -83,6 +109,7 @@ try {
   await by('关闭').click()
   await by('实机录像').click()
   await chooseCheckpoint()
+  await chooseMove()
   await page.getByLabel('选择本机录像',{exact:true}).setInputFiles({
     name:'other.mp4',mimeType:'video/mp4',buffer:Buffer.from('wrong recording')})
   await page.getByRole('alert').waitFor()
@@ -114,6 +141,12 @@ try {
         return v&&!v.seeking&&v.readyState>=2&&Math.abs(v.currentTime-t)<0.1
       },last.ms/5000)
       await view('movie')
+      await chooseMove()
+      if(record.moves.some(a=>a.why==='timing tree')) {
+        await page.getByLabel('定位旗数或策略动作').selectOption('tree')
+        await view('tree-move')
+        await page.getByLabel('定位旗数或策略动作').selectOption('flags')
+      }
       await page.locator('.chapters button').first().click()
       await page.locator('video').evaluate(v=>v.play())
       await page.waitForFunction(()=>document.querySelector('video')?.currentTime>0.22)

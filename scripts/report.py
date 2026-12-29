@@ -1,8 +1,11 @@
 """Render the design note into a self-contained, printable Chinese document."""
+from base64 import b64encode
+import csv
 import json
 import re
 import subprocess
 from html import escape
+from itertools import groupby
 
 from dependencies import BUILD, ROOT
 
@@ -47,6 +50,36 @@ td{border-top:1px solid #e2e8e2}
 td:first-child{color:#144739;font-weight:570;min-width:105px}
 th{background:#e2ede6;color:#18473b;font-weight:620}
 tr:nth-child(even){background:#f4f7f3}
+.trials{margin:20px 0;line-height:1.55;font-size:13px;font-variant-numeric:tabular-nums}
+.trials figcaption{display:flex;justify-content:space-between;gap:8px;color:var(--dim);margin-bottom:12px}
+.trials .plots{display:flex;flex-wrap:wrap;gap:12px}
+.trials .cluster{display:flex;gap:2px;flex-wrap:wrap;min-width:0;flex:var(--n) 1 calc(var(--n)*25px)}
+.cluster strong{font-size:13px;text-align:center;flex:0 0 100%}
+.trials button{position:relative;flex:1;min-width:0;height:151px;letter-spacing:-.3px;padding:0;cursor:pointer;
+  appearance:none;background:transparent;border:0;border-radius:5px;color:var(--dim);font:inherit;font-size:12px}
+.trials button:hover,.trials button[aria-pressed=true]{background:#deebe5;color:var(--ink)}
+.trials button:focus-visible{outline:2px solid #2165a3;outline-offset:1px}
+.trials button span{display:block;position:absolute;width:100%;bottom:3px;text-align:center}
+.trials button i{position:absolute;bottom:26px;width:60%;height:calc(var(--flags)*2px);
+  background:#98b6b0;border-radius:3px 3px 0 0;max-width:46px;left:50%;transform:translateX(-50%)}
+.trials button b{position:absolute;bottom:calc(29px + var(--flags)*2px);left:0;width:100%;color:var(--ink);font-weight:550}
+.trials button.won i{background:#117761}
+.trials button[aria-pressed=true] span{font-weight:700}
+.trials output{display:block;margin-top:12px;background:#e5eee9;border-radius:8px;padding:12px 15px;color:#244b43;
+  white-space:pre-line;line-height:1.85;min-height:5.45em}
+.duel summary{cursor:pointer;padding:12px 0 4px;font-weight:600;color:var(--sea)}
+.duel .table{margin:8px 0}
+.duel table{min-width:0;font-size:13px;line-height:1.55;white-space:nowrap}
+.duel th,.duel td{padding:4px 10px;text-align:right;min-width:0}
+.duel td:first-child,.duel th:first-child{min-width:0;text-align:center}
+.duel span{color:#536e66;font-weight:400}
+.duel td.drop{font-weight:650;color:#99431f}
+.duel caption{text-align:left;color:var(--dim);padding:6px 10px}
+@media(max-width:520px){
+ .duel table{font-size:12px}
+ .duel th,.duel td{padding:4px 3px}
+}
+@media(max-width:360px){.duel td span{display:block}}
 @media(max-width:930px){
  .wrap{padding-inline:28px}
  main.wrap{display:block;padding-block:20px 70px}
@@ -80,8 +113,80 @@ tr:nth-child(even){background:#f4f7f3}
  table{min-width:0;font-size:9pt}
  th,td{padding:5px}
  tr{break-inside:avoid}
+ .trials{break-inside:avoid;print-color-adjust:exact}
+ .trials .cluster{flex-basis:0}
+ .trials button,.trials .cluster strong{font-size:8pt}
+ .duel{display:none}
 }
 """
+
+
+def round_index(waves):
+    result = {}
+    for w in waves:
+        index = result.setdefault((w["run"], int(w["round"])), [])
+        if len(index) != int(w["wave"]) or len(index) > 20:
+            raise ValueError("Unexpected wave order")
+        index.append([int(w[k]) for k in ("sun", "cannons", "mowers", "shots")])
+    return result
+
+
+def trial_chart(records, film, waves=None):
+    records = list(records)
+    rounds = round_index(waves) if waves is not None else {}
+    reference = next((r["run"] for r in records if r["policy"] == film["policy"] and r["result"] == "goal"
+                      and int(r["shots"]) == film["confirmed"].get("fire", 0)), None)
+    labels = {"classic":"经典八炮", "rear":"后置八炮", "ten":"十炮", "guarded":"十炮护后排"}
+    groups, seen = [], set()
+    selected = None
+    for formation, rows in groupby(records, key=lambda r: r["formation"]):
+        buttons = []
+        for row in rows:
+            n = int(row["run"].removeprefix("match"))
+            score = int(row["flags"])
+            won = row["result"]=="goal"
+            if (n in seen or row["engine"]!=film["engine"] or not 0 <= score <= 50
+                    or won != (score==50) or row["result"] not in {"lost","goal"}):
+                raise ValueError("Inconsistent trial list")
+            seen.add(n)
+            outcome = "达标" if won else "失守"
+            summary = f'第 {n} 局 · {row["policy"].removeprefix("roof-")} · {labels[formation]} · {score} 旗{outcome}'
+            last = (f'最后观测在第 {row["lastRound"]} 轮第 {row["lastWave"]} 波，'
+                    f'{int(row["lastSun"]):,} 阳光、{row["lastCannons"]} 门炮、{row["lastMowers"]} 辆清理车。'
+                    f'全局确认开炮 {int(row["shots"]):,} 次。')
+            detail = escape(summary+"\n"+last)
+            active = row["run"] == reference
+            if active:
+                selected = detail
+            attrs = ""
+            if waves is not None:
+                stage = int(row["lastRound"])
+                own = rounds.get((row["run"],stage), [])
+                ref = rounds.get((reference,stage), []) if not active else []
+                if (len(own) != int(row["lastWave"])+1 or (reference and not active and len(ref) != 21)
+                        or own[-1][:3] != [int(row[k]) for k in ("lastSun","lastCannons","lastMowers")]):
+                    raise ValueError("Inconsistent round comparison")
+                data = json.dumps([own,ref[:len(own)]],separators=(",",":"))
+                attrs = f'data-round="{stage}" data-id="{n}" data-waves="{data}" '
+            buttons.append(f'<button type="button" aria-label="{escape(summary)}" '
+                           f'aria-pressed="{str(active).lower()}" data-detail="{detail}" '
+                           f'{attrs}'
+                           f'class="{"won" if won else "lost"}" style="--flags:{score}">'
+                           f'<b>{score}</b><i></i><span>{n}</span></button>')
+        groups.append(f'<div class="cluster" style="--n:{len(buttons)}"><strong>{labels[formation]}</strong>'
+                      + "".join(buttons) + "</div>")
+    if not seen:
+        raise ValueError("No recorded attempts")
+    table = ""
+    if waves is not None:
+        ref = int(reference.removeprefix("match")) if reference else ""
+        table = (f'<details hidden class="duel" data-ref="{ref}"><summary></summary><div class="table">'
+                 '<table><caption>每波最后一次观测与本波确认开炮次数</caption>'
+                 '<thead><tr><th>波次</th><th>阳光</th><th>炮数</th><th>清理车</th><th>开炮</th></tr></thead>'
+                 '<tbody></tbody></table></div></details>')
+    return ('<figure class="trials"><figcaption><b>完成旗数</b><span>点选局号查看终局阵地</span></figcaption>'
+            '<div class="plots">' + "".join(groups) + '</div>'
+            '<output aria-live="polite">' + (selected or "请选择一局") + '</output>' + table + '</figure>')
 
 
 def main():
@@ -104,14 +209,20 @@ def main():
         raise RuntimeError("Missing numbered headings")
     body = body.replace("<table>", '<div class="table"><table>').replace("</table>", "</table></div>")
     record = json.loads((ROOT/"benchmarks/wasm.json").read_text())
+    if "<!-- trials -->" in body:
+        with (ROOT/"benchmarks/wasm-attempts.csv").open(newline="") as f, \
+                (ROOT/"benchmarks/wasm-endings.csv").open(newline="") as g:
+            body = body.replace("<!-- trials -->", trial_chart(csv.DictReader(f), record["film"], csv.DictReader(g)))
     final = record["rows"][-1]["flags"]
     stats = "".join(f"<div><b>{n}</b>{s}</div>" for n, s in [
         (final, "实机完成旗数"), (record["film"]["decks"], "轮选卡"),
         (record["film"]["waves"], "波进攻"), (record["film"]["confirmed"].get("fire", 0), "次确认开炮")])
+    icon = b64encode((ROOT/"playground/mark.svg").read_bytes()).decode("ascii")
     result = f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml;base64,{icon}">
 <title>屋顶无尽 · 50 旗训练方案</title><style>{STYLE}</style></head>
 <body><header><div class="wrap">
 <div class="headline"><b>Garden Hub</b><span>×</span><b>PvZ-Emulator</b><em>训练与验证方案</em></div>
@@ -126,6 +237,36 @@ function locate(){{
 }}
 addEventListener('scroll',locate,{{passive:true}})
 locate()
+const trials=document.querySelector('.trials')
+if(trials){{
+  const buttons=trials.querySelectorAll('button')
+  const duel=trials.querySelector('.duel')
+  function showTrial(item){{
+    for(const b of buttons)b.setAttribute('aria-pressed',String(item===b))
+    trials.querySelector('output').textContent=item.dataset.detail
+    if(!duel)return
+    const [own,ref]=JSON.parse(item.dataset.waves)
+    const label=duel.querySelector('summary')
+    const table=duel.querySelector('tbody')
+    label.textContent='第 '+item.dataset.round+' 轮逐波'+(ref.length?'对照':'记录')+'　第 '+item.dataset.id+' 局'
+    if(ref.length)label.appendChild(document.createElement('span')).textContent=' / 第 '+duel.dataset.ref+' 局'
+    table.replaceChildren()
+    own.forEach((values,i)=>{{
+      const tr=table.insertRow()
+      tr.insertCell().textContent=i||'出怪前'
+      values.forEach((value,j)=>{{
+        const cell=tr.insertCell()
+        cell.textContent=value.toLocaleString('zh-CN')
+        if((j===1||j===2)&&i>0&&value<own[i-1][j])cell.className='drop'
+        if(ref[i])cell.appendChild(document.createElement('span')).textContent=' / '+ref[i][j].toLocaleString('zh-CN')
+      }})
+    }})
+    duel.hidden=false
+  }}
+  for(const item of buttons)item.addEventListener('click',()=>showTrial(item))
+  const selected=trials.querySelector('[aria-pressed=true]')
+  if(selected)showTrial(selected)
+}}
 </script></body></html>"""
     dest = ROOT/"dist/design.html"
     dest.parent.mkdir(exist_ok=True)

@@ -1,5 +1,6 @@
 """Compare complete, fixed-controller attempts against the same WASM engine."""
 from argparse import ArgumentParser
+from collections import Counter, deque
 from functools import cache
 from hashlib import sha256
 import json
@@ -9,7 +10,7 @@ import sys
 
 from dependencies import ROOT
 from evidence import decisions
-from footage import verify
+from footage import confirmed_action, lines, verify
 from review import rows, write_csv
 
 
@@ -54,8 +55,14 @@ def trial(folder):
             or any(events[-1].get(k) != v for k, v in run.items())
             or any(run.get(k) != v for k, v in start.items())):
         raise ValueError(f"Expected a completed, unchanged controller in {folder.name}")
-    if run["result"] == "lost" and not any(e["kind"] == "exit" and e["scene"] == 4 for e in events):
+    exits = [e for e in events if e["kind"]=="exit" and e["scene"]==4]
+    if run["result"] == "lost" and len(exits) != 1:
         raise ValueError("Missing loss screen")
+    end = exits[0] if run["result"] == "lost" else flags[-1]
+    final, = deque(lines(folder/"observations.ndjson"), maxlen=1)
+    if (final["mode"] != 15 or final["scene"] != 3 or final["ms"] > end["ms"]
+            or final["flags"] not in (run["highest"], run["highest"]-1)):
+        raise ValueError("Missing final board observation")
     trace = rows(folder)
     if len(trace) != run["highest"]:
         raise ValueError("Flag report mismatch")
@@ -63,7 +70,12 @@ def trial(folder):
     return dict(run=folder.name, policy=run["policy"], formation=run.get("formation", "classic"),
                 aimModel=run.get("aimModel","classic"), result=run["result"], flags=run["highest"],
                 flagWallMs=flags[-1]["ms"], peakCannonsAtFlag=max((r["cannons"] for r in trace),default=0),
+                sunAtFlag=trace[-1]["sun"] if trace else None,
+                cannonsAtFlag=trace[-1]["cannons"] if trace else None,
                 mowersAtFlag=trace[-1]["mowers"] if trace else None,
+                lastRound=final["round"]+1, lastWave=final["wave"], lastLagMs=end["ms"]-final["ms"],
+                lastSun=final["sun"], lastCannons=sum(p["type"]==47 for p in final["plants"]),
+                lastMowers=len(final["mowers"]),
                 treeActions=sum(r["confirmed"] for r in model),
                 shots=sum(r["confirmedShots"] for r in model),
                 changedAimMin=sum(r["changedAimMin"] for r in model),
@@ -81,12 +93,48 @@ def compare(folders):
     return records
 
 
+def wave_rows(folder, record):
+    """Retain the final round of each loss and all rounds of successful references."""
+    first = 1 if record["result"] == "goal" else int(record["lastRound"])
+    last = int(record["lastRound"]), int(record["lastWave"])
+    acks = {}
+    for a in lines(folder/"receipts.ndjson"):
+        if a["seq"] in acks:
+            raise ValueError("Duplicate receipt")
+        acks[a["seq"]] = a
+    shots = Counter((a["round"]+1, a["wave"]) for a in lines(folder/"inputs.ndjson")
+                    if a["action"]["kind"] == "fire" and confirmed_action(a, acks.get(a["seq"])))
+    if sum(shots.values()) != int(record["shots"]):
+        raise ValueError("Shot total differs from trial")
+    snapshots = {}
+    for s in lines(folder/"observations.ndjson"):
+        key = s["round"]+1, s["wave"]
+        if key[0] < first:
+            continue
+        if s["mode"] != 15 or s["scene"] != 3 or (snapshots and key < next(reversed(snapshots))):
+            raise ValueError("Unexpected board in round comparison")
+        snapshots[key] = dict(run=record["run"], round=key[0], wave=key[1], sampleMs=s["ms"],
+                              sun=s["sun"], cannons=sum(p["type"] == 47 for p in s["plants"]),
+                              mowers=len(s["mowers"]), shots=shots[key])
+    required = [(r, w) for r in range(first, last[0]+1) for w in range(21) if (r, w) <= last]
+    if list(snapshots) != required:
+        raise ValueError("Missing wave observation")
+    if any(snapshots[last][k] != int(record["last"+k.capitalize()]) for k in ("sun", "cannons", "mowers")):
+        raise ValueError("Terminal observation differs from trial")
+    return list(snapshots.values())
+
+
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("folders", type=Path, nargs="+")
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--waves", type=Path, help="write a second CSV comparing final rounds")
     args = parser.parse_args()
     result = compare(args.folders)
+    if args.waves:
+        waves = [r for path, record in zip(args.folders, result) for r in wave_rows(path, record)]
+        with args.waves.open("x", newline="") as f:
+            write_csv(waves, f)
     if args.out:
         with args.out.open("x", newline="") as f:
             write_csv(result, f)

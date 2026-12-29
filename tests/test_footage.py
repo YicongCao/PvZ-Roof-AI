@@ -9,11 +9,90 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"scripts"))
 import footage
 import review
 import evidence
+import forecast
 import showcase
 import trials
+from report import round_index, trial_chart
+
+
+class ForecastAudit(unittest.TestCase):
+    def setUp(self):
+        self.enemy = dict(key=1, type=18, r=0, x=500, eat=False, frozen=False, chilled=False)
+        self.first = dict(seq=5, round=0, t=100, enemies=[self.enemy], aimTracks=[[1, [[100,500]]]])
+        self.future = dict(seq=25, round=0, t=480, enemies=[dict(self.enemy, x=400)])
+        self.tables = dict(lead={"*/0":40}, pogo={"*/0":90, "18/0":105})
+
+    def check(self, frames):
+        stats = forecast.measure(frames, {5}, self.tables)
+        return list(forecast.results("game", stats))
+
+    def test_only_matched_targets_at_confirmed_shots_contribute(self):
+        other = dict(self.enemy, key=2)
+        start = dict(self.first, enemies=[self.enemy,other], aimTracks=[[1,[[100,500]]],[2,[[100,500]]]])
+        overall, pogo = self.check([start,self.future])
+        self.assertEqual(pogo,dict(overall,group="pogo"))
+        self.assertEqual(overall,dict(run="game",group="all",shots=1,matchedShots=1,candidates=2,paired=1,
+                                      stationaryMAE=100,slowOnlyMAE=10,baseModelMAE=60,deployedMAE=5))
+        with self.assertRaisesRegex(ValueError,"Missing confirmed"):
+            self.check([self.future])
+
+    def test_match_nearest_time_before_identity_and_never_cross_rounds(self):
+        for bad in (dict(self.future,t=536),dict(self.future,round=1),dict(self.future,enemies=[]),
+                    dict(self.future,enemies=[dict(self.enemy,r=1)]),
+                    dict(self.future,enemies=[dict(self.enemy,type=23)])):
+            a, _ = self.check([self.first,bad])
+            self.assertEqual(a["matchedShots"],0)
+            self.assertIsNone(a["deployedMAE"])
+        # The enemy is gone at the closest frame. Do not use an earlier sighting.
+        a, _ = self.check([self.first,dict(self.future,t=470),dict(self.future,seq=26,enemies=[])])
+        self.assertEqual(a["paired"],0)
+        a, _ = self.check([self.first,dict(self.future,t=500)])
+        self.assertEqual(a["stationaryMAE"],95)
 
 
 class TrialIndex(unittest.TestCase):
+    def test_final_round_uses_the_last_sample_and_only_confirmed_shots(self):
+        folder = Path("match30")
+        record = dict(run=folder.name, result="lost", lastRound=25, lastWave=1, shots=2,
+                      lastSun=155, lastCannons=1, lastMowers=0)
+        obs = dict(mode=15, scene=3, round=24, wave=0, ms=30, sun=50,
+                   plants=[{"type":47},{"type":1}], mowers=[{}])
+        fire = dict(action={"kind":"fire"}, sent=True, seq=1, round=24, wave=1)
+        files = {
+            "receipts": [dict(seq=i, ok=i!=2) for i in range(1,4)],
+            "inputs": [dict(fire,round=23,seq=3),fire,dict(fire,seq=2)],
+            "observations": [dict(obs,round=23,ms=15), obs, dict(obs,wave=1,ms=40),
+                             dict(obs,wave=1,ms=50,sun=155,mowers=[])]
+        }
+        with patch("trials.lines", side_effect=lambda file: files[file.stem]):
+            waves = trials.wave_rows(folder,record)
+            self.assertEqual(len(waves),2)
+            self.assertEqual(waves[-1]["sampleMs"],50)
+            self.assertEqual(round_index(waves)[("match30",25)], [[50,1,1,0],[155,1,0,1]])
+            with self.assertRaisesRegex(ValueError,"wave order"):
+                round_index(waves[::-1])
+            with self.assertRaisesRegex(ValueError,"Shot total"):
+                trials.wave_rows(folder,dict(record,shots=1))
+            with self.assertRaisesRegex(ValueError,"Terminal"):
+                trials.wave_rows(folder,dict(record,lastSun=50))
+            del files["observations"][1]
+            with self.assertRaisesRegex(ValueError,"Missing wave"):
+                trials.wave_rows(folder,record)
+
+    def test_trial_chart_links_the_film_to_the_matching_record_and_validates_the_score(self):
+        film = dict(engine="guest", policy="roof-v1.13", confirmed={"fire":1081})
+        winner = dict(run="match27", policy="roof-v1.13", formation="ten", engine="guest",
+                      result="goal", flags="50", lastRound="25", lastWave="20", lastSun="5415",
+                      lastCannons="10", lastMowers="5", shots="1081")
+        other = dict(winner, run="match28", result="lost", flags="46", shots="1004")
+        chart = trial_chart([other,winner], film)
+        self.assertEqual(chart.count('aria-pressed="true"'), 1)
+        self.assertIn("第 27 局",chart.split("<output")[-1])
+        self.assertIn("1,081",chart)
+        for bad in [winner, dict(other, flags="50"), dict(other, engine="stale")]:
+            with self.assertRaises(ValueError):
+                trial_chart([winner,bad],film)
+
     def test_frame_comparison_requires_a_pair_per_frame(self):
         data = "n:1 Y:0.999 All:0.999 (30.0)\nn:2 Y:0.981 All:0.981 (17.2)\n"
         self.assertEqual(footage.similarity(data, 2), dict(frames=2,mean=.99,minimum=.981,worstFrame=1))

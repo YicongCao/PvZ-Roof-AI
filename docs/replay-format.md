@@ -86,8 +86,20 @@ v1.4 开始依据可见冰道左沿排除结冰格。种植后必须清空光标
 
 第 27 局另将 50 次计旗保存为 `benchmarks/wasm-flags.csv`，将 500 个波次的决策和回执保存为 `benchmarks/wasm-decisions.csv`。`benchmarks/wasm-video.json` 的摘要对应完整版，`dist/local/` 下的轻量版会有不同哈希。使用相同视频时间索引时，`21:24.973` 对应第 50 旗。
 
+## 实战位移误差
+
+`python3 scripts/forecast.py runs/guest/match27 --out runs/forecast.csv` 复核 380 帧预测。需要 Git 历史、原始动作和发射前的短轨迹。脚本先通过多局核验，再按发射时的 `aimTracks` 列出候选敌人。每发只选择同轮内距离目标时刻最近的完整采样，最多偏离 55 帧。按实际逻辑帧间隔将横向位移等比例换算至 380 帧，保留带符号的偏移，不裁掉大跳等极端值。
+
+- `shots` 是包含该类候选的确认炮击数，`matchedShots` 是其中有可配对观测的炮击数。同一发可以包含多种敌人，不能跨类别直接相加。
+- `candidates`、`paired` 分别是候选和匹配的发射与目标组合数。只匹配同一轮次、对象编号、路、类型。未见后续记录时不计算误差，不能据此判定击杀。
+- `stationaryMAE`、`slowOnlyMAE`、`baseModelMAE`、`deployedMAE` 分别对应静止假设、按减速状态估计、原模型、实战模型。后三种方法对啃食或冻结的目标均预测位移为零。单位为游戏逻辑像素。`combined` 按所有匹配的目标统计，每次候选与发射配对权重相同。
+
 ## 多局核对
 
 `python3 scripts/trials.py runs/guest/match10 runs/guest/match11` 从本机录制目录生成 CSV。需要完整 Git 历史，脚本逐个比较开局时记录的控制器和模型 SHA-256，给出首个全部匹配的提交。仅合并目标同为 50、引擎相同、没有中途换策略且以达标或实际失守结束的记录。视频编码和影片哈希由 `footage.py` 另行核验。
 
 `flagWallMs` 是最后一次计旗的墙钟毫秒。`peakCannonsAtFlag` 是各次计旗前最近一次采样中的最大炮数，`mowersAtFlag` 是最后一次计旗前的清理车数。两列都不代表失守瞬间的阵地。`shots` 和 `treeActions` 统计整局内所有有确认回执的开炮与树策略出手，包含最后一面旗后仍在战斗的部分。
+
+`sunAtFlag`、`cannonsAtFlag` 同样取最后一次计旗前的样本。`lastRound`、`lastWave` 从 1 开始，对应达标或看到失守画面前最后一次棋盘观测，`lastLagMs` 表示这一帧距离判定事件的毫秒数。该帧上的阳光、炮数和清理车数分别为 `lastSun`、`lastCannons`、`lastMowers`。对局中途可能丢失或补回炮位，不能用最终炮数推断首次失守原因。
+
+加上 `--waves runs/endings.csv` 可导出逐波对照。每个失守局只取最后一轮，达标局取全部轮次，以便在报告里按相同轮次与波次配对。第 0 波「出怪前」为首批敌人入场前最后一个样本，已包含换卡后的种植和收取。每行的 `sampleMs` 是该波最后一次完整棋盘观测距开始采集的毫秒数，`sun`、`cannons` 和 `mowers` 取该次观测。`shots` 按指令发出时所属的波次统计有回执的炮击。成对显示时，斜线左侧是选中的局，右侧是影片所在局。失守时尚未完成的波次也保留，两局观察时长可能不同。

@@ -21,7 +21,7 @@ test: build
 	$(PYTHON) -m unittest discover -s tests -v
 	node --test tests/*.test.mjs
 
-browser-test: build live-install
+browser-test: build live-install report
 	node tests/browser.mjs
 
 reproduce:

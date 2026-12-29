@@ -4,7 +4,9 @@
 
 [PvZ-Emulator](https://github.com/FinBird/PvZ-Emulator/tree/198b2155c88a92e7dc057180e2876f167b23aab9) 用于短局训练和策略对照。[Garden Hub](https://github.com/TakeshiKaneshivo/pvz-garden-hub/tree/0fff2b71bc482d18ea952a61b3661a03a76f5b7d) 的 Vue 工程提供回放，公开 WASM 游客局用于整局实测。这次采用规则控制器和从实机轨迹学到的位移模型，利用当前局结构化状态操作。1,081 发确认开炮里有 197 发的落点与静止目标假设不同。模拟器上训练的樱桃炸弹决策树给出 500 次建议，本局未实际触发。尚未训练端到端神经网络或在 EA 官方客户端验证。
 
-[技术方案](docs/design.md) · [数据格式与回执](docs/replay-format.md) · [逐旗成绩](benchmarks/wasm-flags.csv) · [逐波决策](benchmarks/wasm-decisions.csv) · [成片核验](benchmarks/wasm-video.json)
+第 10 至 34 局共测试 21 个版本，每局从开局到结束固定策略。其中 1 局达标，另有 1 局到 49 旗。第 27 局使用 v1.13，当前的 v1.20 实测 47 旗。各局的出怪与控制器不同，这批开发记录不能估计某个固定版本的胜率。
+
+[技术方案](docs/design.md) · [数据格式与回执](docs/replay-format.md) · [逐旗成绩](benchmarks/wasm-flags.csv) · [逐波决策](benchmarks/wasm-decisions.csv) · [成片核验](benchmarks/wasm-video.json) · [25 局实测](benchmarks/wasm-attempts.csv) · [最后一轮对照](benchmarks/wasm-endings.csv) · [实战位移误差](benchmarks/wasm-forecast.csv)
 
 ## 在 Mac 上查看
 
@@ -19,10 +21,14 @@
 | 20:40 | 完成 48 旗，最后一次换卡 |
 | 21:25 | 游戏底栏显示 50 旗完成 |
 
+两份 MP4 均可在 Mac 上播放。51 个章节使用未指定语言的标签，按语言筛选的播放器可能不显示章节。回放页直接读取逐旗记录，可以跳到任一旗。
+
 - **新对照** 在本地运行两种自定时机、空等策略和决策树。服务只监听 `127.0.0.1`，在终端按 Control+C 退出。
 - **实机录像** 通过「关键时刻」跳到首次开炮、建造第十门炮、预判调整或最后一轮。展开菜单可切换到逐旗章节、预判开炮、决策树投放、紧急防守或阵型调整。「预判改变瞄准点」对照同一局面下静止目标与实际发射的横坐标。只列出本局实际出现的类别。`Videos/` 下有与索引大小和 SHA-256 一致的本地 MP4 时自动关联。视频本身和原始对局日志仅留在本机。
 - **离线查看** 直接用浏览器打开 `dist/roof-replay.html` 可浏览 5 组模拟器记录、导入 JSON、手动选择匹配的本机录像。`dist/design.html` 是独立可打印的技术方案。
 - **带影片的离线回放** 如已有完整录像，可运行 `make preview`。将生成的 `dist/local/index.html` 和 `dist/local/match.mp4` 放在一起，双击网页就能直接播放。此版缩至 896 像素宽，保留全部视频帧与章节。原始分辨率的成片仍在 `Videos/`。
+
+在 `dist/design.html` 的「实机结果与回放」中点选局号，展开逐波对照。比如第 30 局从第 6 波起丢炮，第 11 波时未能开火。选择第 27 局可单独检查录像对应的数据。
 
 ## 从源码构建
 
@@ -40,6 +46,19 @@ make serve
 ```sh
 python3 scripts/replay.py examples/paired.json --seed 98 -o runs/pair-98.json
 python3 scripts/policy.py --seed 417 --out runs
+```
+
+## 在录制这批对局的 Mac 上复核
+
+先确认本机有第 10 到 34 局的原始日志和完整的项目 Git 历史。以下命令会生成新文件，保留已提交的对照表。第 20 局起保存了每发炮击的目标短轨迹，支持复核实际发射时的位移误差。
+
+```sh
+out="$(mktemp -d "$PWD/runs/verify.XXXXXXXX")"
+python3 scripts/trials.py runs/guest/match{10..34} --out "$out/attempts.csv" --waves "$out/endings.csv"
+python3 scripts/forecast.py runs/guest/match{20..34} --out "$out/forecast.csv"
+for name in attempts endings forecast; do
+  cmp "$out/$name.csv" "benchmarks/wasm-$name.csv"
+done
 ```
 
 ## 用录屏时的策略再开一局

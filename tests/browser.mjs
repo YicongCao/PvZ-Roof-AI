@@ -87,6 +87,7 @@ async function chooseMove() {
 }
 try {
   await page.goto(localFile('dist/roof-replay.html'))
+  assert.match(await page.locator('link[rel="icon"]').getAttribute('href'),/^data:image\/svg\+xml/)
   await by('播放').waitFor()
   assert.equal(await by('新对照').count(),0)
   await view('offline')
@@ -229,9 +230,53 @@ try {
   }
   if(existsSync('dist/design.html')) {
     await page.goto(localFile('dist/design.html'))
+    assert.match(await page.locator('link[rel="icon"]').getAttribute('href'),/^data:image\/svg\+xml/)
     assert.equal(await page.locator('nav a').count(),await page.locator('article h2').count())
     await page.locator('nav a').nth(2).click()
     assert.ok(page.url().endsWith('#s03'))
+    if(existsSync('benchmarks/wasm-attempts.csv')){
+      const rows=readFileSync('benchmarks/wasm-attempts.csv','utf8').trim().split('\n').slice(1)
+      await page.locator('nav a').nth(1).click()
+      const bars=page.locator('.trials button')
+      assert.equal(await bars.count(),rows.length)
+      await page.locator('.trials').scrollIntoViewIfNeeded()
+      await page.locator('.trials').screenshot({path:'.build/check-trials.png'})
+      const detail=page.locator('.duel')
+      const reference=await detail.getAttribute('data-ref')
+      const compareRows=detail.locator('tbody tr')
+      const summary=detail.locator('summary')
+      for(let i=0;i<rows.length;i++){
+        const fields=rows[i].split(',')
+        const [trial,version,,,result,flags]=fields
+        const item=bars.nth(i)
+        await item.click()
+        const message=await page.locator('.trials output').textContent()
+        assert.ok(message.includes('第 '+trial.slice(5)+' 局 · '+version.slice(5)))
+        assert.ok(message.includes(flags+' 旗'+(result==='goal'?'达标':'失守')))
+        assert.equal(await item.getAttribute('aria-pressed'),'true')
+        assert.equal(await compareRows.count(),Number(fields[12])+1)
+        assert.ok((await summary.textContent()).includes('第 '+fields[11]+' 轮'))
+        assert.equal(await compareRows.last().locator('span').count(),reference&&trial.slice(5)!==reference?4:0)
+        const finalState=await compareRows.last().locator('td').allTextContents()
+        assert.deepEqual(finalState.slice(1,4).map(s=>s.split(' / ')[0].replaceAll(',','')),fields.slice(14,17))
+        if(trial==='match30'&&reference==='27'){
+          await summary.click()
+          assert.deepEqual(await compareRows.nth(6).locator('td').allTextContents(),
+            ['6','1,515 / 4,940','8 / 10','5 / 5','2 / 2'])
+          assert.equal(await compareRows.nth(11).locator('td').last().textContent(),'0 / 2')
+          assert.equal(await compareRows.nth(13).locator('td').nth(2).textContent(),'0 / 10')
+          await detail.screenshot({path:'.build/check-duel.png'})
+          await resized(375,850)
+          await detail.screenshot({path:'.build/check-duel-mobile.png'})
+          await resized(320,760)
+          await summary.click()
+          await resized(1430,920)
+        }
+      }
+      assert.equal(await page.locator('.trials button[aria-pressed=true]').count(),1)
+      await resized(375,850)
+      await page.locator('.trials').screenshot({path:'.build/check-trials-mobile.png'})
+    }
     for(const width of [320,390,690,1100])await resized(width)
     console.log('Design navigation and responsive widths OK')
   }

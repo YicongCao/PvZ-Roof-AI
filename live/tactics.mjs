@@ -88,6 +88,18 @@ export function chooseDeck(round,m) {
   return deck.slice(0,10)
 }
 
+// During a freeze, the flag bearer may be the only visible enemy.
+// Its hit box can still lie off the right edge (x + 36 > 800).
+// Give the group time to enter unless a faster or wider target is visible.
+function flagInRange(side,followUp=false) {
+  return side.some(e=>{
+    if(e.type===16&&e.air>0)return false
+    if([12,22,23,32].includes(e.type))return true
+    if(e.frozen)return e.x<=764
+    return e.x<=(danger.has(e.type)?792:followUp?728:756)
+  })
+}
+
 export function pairedShot(s,m,b) {
   if(m.formation!=='ten'||s.wave===0||m.covered.size===2)return
   const count=b.count(47)
@@ -103,6 +115,7 @@ export function pairedShot(s,m,b) {
     if(m.covered.has(r)||m.air.some(a=>a.r===r))continue
     const side=s.enemies.filter(e=>e.x>=410&&Math.abs(e.r-r)<=1&&e.type!==20&&e.type!==24)
     if(!side.length)continue
+    if(s.wave%10===0&&!flagInRange(side))continue
     const x=Math.min(764,Math.max(age<=230?720:640,aim(s,m,side,r)))
     const gun=ready.find(p=>p.c===(r===1?0:5))??ready[0]
     return {kind:'fire',r:gun.r,c:gun.c,x,y:110+85*r,target:r,why:'predicted impact',pair:true}
@@ -122,6 +135,7 @@ function artillery(s,m,foes) {
   for(const r of [1,3]) {
     const side=foes.filter(e=>Math.abs(e.r-r)<=1 && e.x>=410 && e.type!==24)
     if(!side.length||m.air.some(a=>a.r===r))continue
+    if(m.formation==='ten'&&battery.length>=8&&s.wave%10===0&&!flagInRange(side,true))continue
     const big=side.filter(e=>e.type===23||e.type===32)
     const vehicle=side.some(e=>e.type===12||e.type===22)
     const problem=side.filter(e=>danger.has(e.type))

@@ -129,6 +129,29 @@ test('ten-cannon pairs separate lanes, use ready guns and reset on a new wave',(
   assert.equal(pairedShot(s,m,b),undefined)
 })
 
+test('a frozen flag bearer beyond the damage boundary does not use both guns',()=>{
+  const s=initial(5),m={formation:'ten'}
+  s.wave=20
+  for(const [r,c] of formation('ten').launchers)s.plants.push({type:47,r,c,state:37})
+  s.enemies=[{...mob(2,782,1),key:1,frozen:true},{...mob(0,600,20),key:2}]
+  before(s,m)
+  const b=board(s)
+  assert.equal(pairedShot(s,m,b),undefined)
+  s.enemies.push({...mob(4,753,12),key:3})
+  const shot=pairedShot(s,m,b)
+  assert.equal(shot.target,3)
+  onResult(s,shot,true,m)
+  s.enemies[0].frozen=false
+  s.enemies[0].x=750
+  assert.equal(pairedShot(s,m,b).target,1)
+  s.t+=1100
+  before(s,m)
+  s.enemies=Array.from({length:9},(_,i)=>({...mob(0,758),key:5+i}))
+  assert.notEqual(sustain(s,m,b)?.kind,'fire')
+  s.enemies[0].x=728
+  assert.equal(sustain(s,m,b).kind,'fire')
+})
+
 test('a small group next to a front gun gets a shot before the first bite',()=>{
   const s=initial(1),m={formation:'ten'}
   s.sun=25

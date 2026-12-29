@@ -2,6 +2,7 @@
 import argparse
 import json
 import math
+import re
 from itertools import pairwise
 from pathlib import Path
 
@@ -156,6 +157,8 @@ def decisions(folder):
     model = json.loads((ROOT/"benchmarks/policy-tree.json").read_text())
     tables = {Path(n).stem: json.loads((ROOT/n).read_text())["medians"] for n in models[1:]}
     pogo = manifest.get("aimModel") == "pogo"
+    version = re.fullmatch(r"roof-v(\d+)\.(\d+)", manifest["policy"])
+    needs_tracks = version and tuple(map(int, version.groups())) >= (1, 6)
     rows = infer(model, lines(folder/"decisions.ndjson"))
     acks = {r["seq"]: r for r in lines(folder/"receipts.ndjson")}
     observations = iter(lines(folder/"observations.ndjson"))
@@ -185,7 +188,7 @@ def decisions(folder):
         row = rows[key]
         bind(row, e, confirmed)
         if a["kind"] == "fire" and confirmed:
-            if "aimTracks" in state or manifest.get("policy") in {"roof-v1.6", "roof-v1.7"}:
+            if "aimTracks" in state or needs_tracks:
                 if "aimTracks" not in state or targets_for(state, a, pogo, tables) != {a["x"]}:
                     raise ValueError(f"Incorrect motion-based aim at action {e['seq']}")
                 row["recomputedShots"] += 1

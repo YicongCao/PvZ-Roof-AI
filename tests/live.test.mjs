@@ -147,12 +147,32 @@ test('a small group next to a front gun gets a shot before the first bite',()=>{
   assert.notEqual(decide(s,m)?.kind,'fire')
 })
 
+test('build covering fire and enough income before upgrading forward pairs',()=>{
+  const s=initial(1),m={formation:'ten'}
+  const lastBoard=[...Array.from({length:5},()=>({type:44})),
+    ...Array.from({length:10},()=>({type:1})),...Array.from({length:3},()=>({type:41}))]
+  assert.deepEqual(deckFor(1,{...m,lastBoard}),[33,27,2,14,35,34,47,37,1,41])
+  s.sun=2000
+  s.cards=[34,47].map((type,slot)=>({type,slot,active:true}))
+  for(const c of [5,6])s.plants.push({type:33,r:1,c},{type:34,r:1,c})
+  for(const r of [0,1,2,3,4])for(const c of [0,1])s.plants.push({type:1,r,c})
+  assert.equal(decide(s,m),undefined)
+  s.plants.push({type:41,r:2,c:4})
+  const action=decide(s,m)
+  assert.deepEqual([action.kind,action.r,action.c],['shovel',2,0])
+  s.plants=s.plants.filter(p=>p.type!==1)
+  for(const r of [0,2,4])s.plants.push({r,c:0,type:47,state:36})
+  s.cards[0].active=false
+  assert.equal(decide(s,m).type,47)
+})
+
 test('two waiting pairs leave the rest of the income plants in place',()=>{
   const s=initial(2),m={formation:'ten'}
   s.sun=425
   s.cards=[34].map((type,slot)=>({type,slot,active:true}))
   for(const r of [1,3])for(const c of [5,6])s.plants.push({type:33,r,c},{type:34,r,c})
   for(const r of [0,1,2,3,4])for(const c of [0,1])s.plants.push({type:1,r,c})
+  s.plants.push({type:41,r:2,c:4})
   assert.equal(decide(s,m),undefined)
   s.sun=800
   assert.equal(decide(s,m).kind,'shovel')
@@ -185,7 +205,7 @@ test('ten-cannon repair spending leaves sun for emergency cards',()=>{
   s.cards=[34,47,20].map((type,slot)=>({type,slot,active:true}))
   s.wave=11
   s.sun=600
-  for(const c of [5,6])s.plants.push({type:33,r:1,c},{type:34,r:1,c})
+  for(const c of [0,1])s.plants.push({type:34,r:2,c})
   assert.equal(decide(s,m),undefined)
   s.sun=650
   assert.equal(decide(s,m).type,47)

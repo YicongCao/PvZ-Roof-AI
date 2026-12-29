@@ -17,7 +17,7 @@ const classic=layout(4,3,2),rear=layout(2,4,5)
 // The central three columns of the ten-cannon layout can all take shells.
 // The outside launchers cover rows 1-3 and 3-5 on each visible wave.
 const ten={
-  launchers:[[2,0],[1,5],[3,5],[0,0],[4,0],[2,5],[0,5],[4,5],[1,0],[3,0]],
+  launchers:[[2,0],[0,0],[4,0],[1,0],[3,0],[1,5],[3,5],[2,5],[0,5],[4,5]],
   protectedCells:[[1,2],[3,2],[1,4],[3,4]],
   income:[[2,4],[0,4],[4,4],[2,2],[0,2],[4,2]],
   armor:[3,4,2].flatMap(c=>order.map(r=>[r,c])),
@@ -79,7 +79,7 @@ export function chooseDeck(round,m) {
   if(count(44)+count(39)<5)deck.push(39)
   if(count(44)<5)deck.push(44)
   if(count(37)<4)deck.push(37)
-  if(round>1&&count(41)<plan.income.length) {
+  if((round>1||m.formation==='ten')&&count(41)<plan.income.length) {
     if(count(1)+count(41)<plan.income.length)deck.splice(5,0,1)
     else deck.push(1)
     deck.push(41)
@@ -362,7 +362,11 @@ export function sustain(s,m,b) {
   if(count(44)+count(39)<5 && s.cards.some(k=>k.type===39) && s.sun<300)return
   const queued=m.formation==='ten'&&launchers.filter(([r,c])=>
     cells[r][c].plant?.type===34&&cells[r][c+1].plant?.type===34).length
+  const backReady=s.plants.filter(p=>p.type===47&&p.c===0).length
   for(const [r,c] of launchers) {
+    // Exposed cannons cannot wear a pumpkin. Wait for covering fire
+    // from the back before upgrading the forward kernels.
+    if(m.formation==='ten'&&c===5&&backReady<3)continue
     const parts=[cells[r][c],cells[r][c+1]]
     if(parts.some(v=>v.plant?.type===47))continue
     if(parts.every(v=>v.plant?.type===34)) {
@@ -374,7 +378,10 @@ export function sustain(s,m,b) {
     }
     // Retain income until the prepared kernels can actually be upgraded.
     if(queued>=2&&s.sun<750+50*count(47))continue
-    if(c===0&&count(41)<4&&count(1)+2*count(41)<10)continue
+    if(m.formation==='ten') {
+      const removable=parts.filter(v=>v.plant?.type===1).length
+      if(removable&&count(1)+2*count(41)-removable<9)continue
+    } else if(c===0&&count(41)<4&&count(1)+2*count(41)<10)continue
     if(slot(34)===undefined)continue
     for(const v of parts) {
       if(v.plant?.type===34)continue

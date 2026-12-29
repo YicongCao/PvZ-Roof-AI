@@ -248,13 +248,25 @@ function artillery(s,m,foes) {
 }
 
 export function frost(s,m,b) {
-  if(!s.warning||m.warnStart==null||!s.cards.some(c=>c.type===35))return
+  if(!s.cards.some(c=>c.type===35))return
+  const frozen=s.plants.find(p=>p.type===14&&p.asleep)
+  // On a large mid-round group, let the first shells land before
+  // stopping the giants. Coffee, wake-up and detonation take about
+  // 300 ticks. Only start this sequence on wave 10, well before 19.
+  const delay=s.t-m.since
+  const mature=isTen(m)&&b.count(47)>=8
+  const relief=mature&&s.wave===10&&m.covered.size===2&&delay>=175&&delay<=390&&
+    s.enemies.some(e=>e.type===32&&e.x<=790&&!e.frozen)
+  if(frozen&&(s.wave===10||s.wave===11)&&s.t-(m.recent[14]??-500)<140&&
+    s.t-(m.recent[35]??-500)>320)
+    return b.place(35,frozen.r,frozen.c,'wake after volley')
+  if(!relief&&(!s.warning||m.warnStart==null))return
+  if(relief&&b.slot(35)===undefined)return
   // The mid-round flag does not start the roof's final sky drop.
   // Do not delay incoming groups outside the damage boundary there.
-  if(isTen(m)&&s.wave===9&&b.count(47)>=8)return
+  if(mature&&s.wave===9)return
   const age=s.t-m.warnStart
-  const frozen=s.plants.find(p=>p.type===14&&p.asleep)
-  if(frozen&&age>=494&&s.t-(m.recent[35]??-500)>320)
+  if(!relief&&frozen&&age>=494&&s.t-(m.recent[35]??-500)>320)
     return b.place(35,frozen.r,frozen.c,'wake before flag')
   if(frozen||s.sun<150||b.slot(14)===undefined||s.wave!==19&&s.sun<400)return
   const reserve=isTen(m)?7:6

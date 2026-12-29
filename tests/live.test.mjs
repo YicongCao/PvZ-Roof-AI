@@ -459,6 +459,37 @@ test('a mature battery holds the freeze for the actual roof sky drop',()=>{
   assert.equal(frost(s,m,board(s)).type,35)
 })
 
+test('a mid-round giant is slowed only after both halves fire, with time to recharge',()=>{
+  const s=initial(15),m={formation:'guarded'}
+  s.wave=10
+  s.warning=false
+  s.sun=7000
+  s.cards=[14,35,33].map((type,slot)=>({type,slot,active:true}))
+  for(const [r,c] of formation('guarded').launchers)s.plants.push({type:47,r,c,state:37})
+  s.plants.push({type:33,r:2,c:7})
+  s.enemies=[{...mob(0,787,32),key:1}]
+  before(s,m)
+  s.t+=174
+  assert.equal(frost(s,m,board(s)),undefined)
+  m.covered.add(1)
+  s.t++
+  assert.equal(frost(s,m,board(s)),undefined)
+  m.covered.add(3)
+  s.enemies[0].x=797
+  assert.equal(frost(s,m,board(s)),undefined)
+  s.enemies[0].x=774
+  const a=frost(s,m,board(s))
+  assert.deepEqual([a.type,a.r,a.c],[14,2,7])
+  onResult(s,a,true,m)
+  s.plants.push({...a,asleep:true})
+  s.t+=20
+  s.wave++
+  before(s,m)
+  assert.equal(frost(s,m,board(s)).type,35)
+  s.t+=130
+  assert.equal(frost(s,m,board(s)),undefined)
+})
+
 test('visible warning, coffee timing and new round reset',()=>{
   const s=initial(3),m={}
   s.cards=deckFor(3,{lastBoard:[{type:47},{type:47}]}).map((type,slot)=>({type,slot,active:true}))

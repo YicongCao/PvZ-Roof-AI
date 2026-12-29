@@ -184,6 +184,23 @@ export function airDefense(s,m,b) {
   }
 }
 
+// When a thrown imp lands, its 20-pixel bite starts 50 pixels to
+// the right of its reported x. Protect the threatened tile before
+// filling undamaged empty slots elsewhere.
+const biteColumn=e=>Math.floor((Math.floor(e.x)+50-40)/80)
+
+export function repairBite(s,m,b) {
+  if(m.formation!=='ten'||b.slot(30)===undefined)return
+  for(const e of s.enemies) {
+    if(e.type!==24||!e.eat)continue
+    const c=biteColumn(e)
+    const tile=b.cells[e.r]?.[c]
+    if(!tile?.plant||![37,41,44].includes(tile.plant.type)||tile.shell?.hp>1750)continue
+    const a=b.place(30,e.r,c,'repair bite')
+    if(a&&!(m.failed[key(a)]>s.t))return a
+  }
+}
+
 export function sustain(s,m,b) {
   const {cells,slot,place,grow,count}=b
   const {launchers,protectedCells,income,armor,melon,utility}=formation(m.formation)
@@ -236,8 +253,17 @@ export function sustain(s,m,b) {
   }
   const rocket=artillery(s,m,front)
   if(rocket)return rocket
+  const patch=repairBite(s,m,b)
+  if(patch)return patch
   for(const z of land) {
     const r=z.r
+    // A lone imp chewing a healthy pumpkin can wait for melon splash.
+    // Keep lane-clearing cards ready for unprotected artillery and vehicles.
+    if(m.formation==='ten'&&z.type===24&&z.eat) {
+      const c=biteColumn(z)
+      if(cells[r][c]?.shell?.hp>2200&&cells[r][melon].plant?.type===44&&
+        land.filter(e=>e.type===24&&e.r===r&&e.eat).length===1)continue
+    }
     if(s.t-(m.recent['lane'+r]??-500)<330)continue
     if(s.plants.some(p=>p.r===r&&[2,17,20].includes(p.type)&&Math.abs(80+p.c*80-z.x)<175))continue
     const giant=z.type===23||z.type===32

@@ -117,8 +117,18 @@ export function decide(s,m={}) {
   consider(s,m)
   if(s.cursor!==0)return {kind:'clear'}
   const b=board(s)
-  return airDefense(s,m,b)||frost(s,m,b)||pairedShot(s,m,b)||pickup(s)||
+  const a=airDefense(s,m,b)||frost(s,m,b)||pairedShot(s,m,b)||pickup(s)||
     timeCherry(s,m,b)||(s.round===0?opening(s,m):sustain(s,m,b))
+  // Preserve instant answers while repairing the ten-cannon formation.
+  // Starting a new income plant, defending a lane and replacing a bitten
+  // shell may still use the reserve.
+  if(a?.kind==='plant'&&m.formation==='ten'&&s.round>0&&s.wave>0&&
+    ['upgrade pair','build pair','protect from above','double income','slow',
+      'reserve tile','protect core'].includes(a.why)) {
+    const reserve=s.wave===19?225:s.round===1?75:150
+    if(s.sun-price(s,a.type)<reserve)return
+  }
+  return a
 }
 
 // Selecting a card also marks it inactive. A card still on the cursor after
@@ -128,7 +138,7 @@ export function planted(s,a,sent) {
     s.plants.some(p=>p.type===a.type&&p.r===a.r&&p.c===a.c))
 }
 
-export const version='roof-v1.5'
+export const version='roof-v1.6'
 export function deckFor(round,m={}) {
   return round ? chooseDeck(round,m) : first
 }

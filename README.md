@@ -48,4 +48,5 @@ python3 scripts/footage.py runs/guest/guest-50
 - 默认阵型为 `classic`。使用 `FORMATION=rear GOAL=50 caffeinate -i node live/run.mjs rear-50` 可独立试验把前排炮后移两列的方案。`FORMATION=ten` 选择十炮布局，在成型后按波次分上下两组发射。三种布局都从同样的空花盆开局，阵型在开局后固定。新局的敌人组合会变化。
 - `AIM_MODEL=pogo` 为可选的跳跳僵尸专用位移表和瞄准余量。默认 `classic` 仍用原表。录像的策略版本和每份模型的摘要保存在同一局的 `run.json` 中，旧局不会随新模型改变。
 - `scripts/footage.py` 先核对是否为连续一局，再生成 5 倍速无声 MP4。只检查日志时可加 `--check`。成功标准是 `summary.json` 中 `result=goal` 且 `highest=50`，并通过计旗、波次与影片核验。
+- `python3 scripts/evidence.py runs/guest/guest-50 --out runs/decisions.csv` 从核验通过的成功局导出逐波模型证据，包含决策树投放、预判开炮及与静止目标的对照。v1.6 起可以用原始轨迹核对每次确认发射的瞄准位置。
 - `python3 scripts/review.py runs/guest/guest-50` 可随时列出已完成旗数与对应阵型。要将另一份**已核验的完整轮次**作为默认录像，运行 `python3 scripts/showcase.py runs/guest/guest-50` 后重新 `make build report`。此步骤会更新 `benchmarks/wasm.json` 和 `benchmarks/wasm-flags.csv`，并在本机 `Videos/` 复制一份对应成片。不会覆盖同名不同内容的影片。

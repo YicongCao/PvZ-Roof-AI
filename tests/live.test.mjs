@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {decide,deckFor,price,board,onResult,planted} from '../live/policy.mjs'
 import {consider,predict,timeCherry} from '../live/timing.mjs'
-import {before,frost,sustain,formation,pairedShot} from '../live/tactics.mjs'
+import {before,frost,sustain,formation,pairedShot,repairBite} from '../live/tactics.mjs'
 import {observe} from '../live/observe.mjs'
 import {track,project,aim} from '../live/lead.mjs'
 import {sampling} from '../live/sampling.mjs'
@@ -127,6 +127,45 @@ test('ten-cannon pairs separate lanes, use ready guns and reset on a new wave',(
   s.enemies=[]
   s.t+=300
   assert.equal(pairedShot(s,m,b),undefined)
+})
+
+test('ten-cannon repairs prioritize a current bite and skip cold or rejected tiles',()=>{
+  const s=initial(8), m={formation:'ten'}
+  s.sun=150
+  s.wave=19
+  s.cards=[30,20].map((type,slot)=>({type,slot,active:true}))
+  s.mowers=[{r:0,state:1}]
+  s.plants.push({type:44,r:0,c:3},{type:33,r:0,c:4},{type:41,r:0,c:4},
+    {type:30,r:0,c:4,hp:1400})
+  s.enemies=[{...mob(0,355,24),eat:true}]
+  before(s,m)
+  const a=repairBite(s,m,board(s))
+  assert.deepEqual([a.r,a.c,a.type,a.why],[0,4,30,'repair bite'])
+  assert.equal(decide(s,m).type,30)
+  s.ice=[4,9,9,9,9]
+  assert.equal(repairBite(s,m,board(s)),undefined)
+  s.ice[0]=9
+  onResult(s,a,false,m)
+  assert.equal(repairBite(s,m,board(s)),undefined)
+  s.plants.at(-1).hp=3700
+  assert.equal(decide(s,m),undefined)
+})
+
+test('ten-cannon repair spending leaves sun for emergency cards',()=>{
+  const s=initial(8),m={formation:'ten'}
+  s.cards=[34,47,20].map((type,slot)=>({type,slot,active:true}))
+  s.wave=11
+  s.sun=600
+  for(const c of [5,6])s.plants.push({type:33,r:1,c},{type:34,r:1,c})
+  assert.equal(decide(s,m),undefined)
+  s.sun=650
+  assert.equal(decide(s,m).type,47)
+  s.wave=19
+  assert.equal(decide(s,m),undefined)
+  s.sun=125
+  s.mowers=[]
+  s.enemies=[mob(3,120)]
+  assert.equal(decide(s,m).type,20)
 })
 
 test('separate base layer, escalating prices and launcher occupancy',()=>{

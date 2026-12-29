@@ -1,10 +1,13 @@
 """Replay the WASM controller's decisions with the original Python training code."""
 import argparse
 import json
+import math
+from itertools import pairwise
 from pathlib import Path
 
 from dependencies import ROOT
 from footage import confirmed_action, digest, lines, verify
+from lead import keys
 from policy import predict
 from review import write_csv
 
@@ -13,12 +16,31 @@ def blank(key):
     return dict(round=key[0]+1, wave=key[1], videoMs=None, observed=None, visible=None,
                 central_front_x=None, front_x=None, pogo=None, tick=None, due=None,
                 attempts=0, confirmed=0, firstActionVideoMs=None,
-                predictedShots=0, confirmedShots=0, changedAimMin=0, firstChangedVideoMs=None,
+                predictedShots=0, confirmedShots=0, recomputedShots=0, changedAimMin=0, firstChangedVideoMs=None,
                 firstChangedX=None, firstStaticX=None)
 
 
 def stationary_targets(state, a, pogo):
     """Keep the launch time and target row fixed. Remove only predicted displacement."""
+    return targets_for(state, a, pogo, None)
+
+
+def lead_distance(t, e, track, table):
+    if (not track or track[-1] != [t, e["x"]] or track[0][0] < t-155
+            or any(q[0] < p[0] for p, q in pairwise(track))):
+        raise ValueError("Invalid pre-shot history")
+    if e["eat"] or e["frozen"]:
+        return 0
+    at, x = min(track, key=lambda p: abs(100-(t-p[0])))
+    dt = t-at
+    moved = -1
+    if 45 <= dt <= 155:
+        moved = min(8, max(0, math.floor((x-e["x"])*20/dt+0.5)))
+    buckets = keys(e["type"], int(e["chilled"]), math.floor(e["x"]/150), moved)
+    return next(table[k] for k in buckets if k in table)
+
+
+def targets_for(state, a, pogo, tables):
     row = a["target"]
     if row not in (1, 3) or a["x"] not in range(460, 777, 4):
         raise ValueError("Invalid cannon target")
@@ -26,11 +48,19 @@ def stationary_targets(state, a, pogo):
             if abs(e["r"]-row) <= 1 and e["x"] >= 410 and e["type"] not in (20, 24)]
     if not side:
         raise ValueError("Shot without a target")
+    if tables is not None:
+        tracks = dict(state["aimTracks"])
+        if (set(tracks) != {e["key"] for e in side} or len(tracks) != len(state["aimTracks"])
+                or not 0 <= state["aimAge"] <= state["t"]):
+            raise ValueError("Inconsistent pre-shot observations")
     if not a.get("pair"):
         side.sort(key=lambda e: e["x"])
     points = []
     for e in side:
         k, x = e["type"], e["x"]
+        if tables is not None:
+            table = tables["pogo" if pogo and k == 18 else "lead"]
+            x -= lead_distance(state["t"], e, tracks[e["key"]], table)
         giant, vehicle = k in (23, 32), k in (12, 22)
         center = x+(45 if giant else 76 if vehicle else 78 if k == 7 else 57)
         reach = (62 if giant else 76 if vehicle else 21)+(108 if e["r"] == row else 90)
@@ -39,7 +69,7 @@ def stationary_targets(state, a, pogo):
             weight += 9
         if k in (7, 18, 21):
             weight += 4
-        if pogo and k == 18 and not e["frozen"] and x < 720:
+        if pogo and k == 18 and not e["frozen"] and e["x"] < 720:
             protected = any(m["state"] == 1 and m["r"] == e["r"] for m in state["mowers"])
             weight += 18 if protected else 50
             if not e["chilled"]:
@@ -61,7 +91,8 @@ def stationary_targets(state, a, pogo):
             raise ValueError("Invalid paired shot")
         # Sparse snapshots do not always identify the first observed tick of
         # a wave. Count a change only if neither legal clamp explains the aim.
-        return {min(764, max(floor, target)) for floor in (640, 720)}
+        floors = (640, 720) if "aimAge" not in state else (720 if state["aimAge"] <= 230 else 640,)
+        return {min(764, max(floor, target)) for floor in floors}
     return {target}
 
 
@@ -115,6 +146,8 @@ def decisions(folder):
         if manifest["sources"][name] != digest(ROOT/name):
             raise ValueError("Model changed since recording")
     model = json.loads((ROOT/"benchmarks/policy-tree.json").read_text())
+    tables = {Path(n).stem: json.loads((ROOT/n).read_text())["medians"] for n in models[1:]}
+    pogo = manifest.get("aimModel") == "pogo"
     rows = infer(model, lines(folder/"decisions.ndjson"))
     acks = {r["seq"]: r for r in lines(folder/"receipts.ndjson")}
     observations = iter(lines(folder/"observations.ndjson"))
@@ -144,7 +177,11 @@ def decisions(folder):
         row = rows[key]
         bind(row, e, confirmed)
         if a["kind"] == "fire" and confirmed:
-            targets = stationary_targets(state, a, manifest.get("aimModel") == "pogo")
+            if "aimTracks" in state or manifest.get("policy") == "roof-v1.6":
+                if "aimTracks" not in state or targets_for(state, a, pogo, tables) != {a["x"]}:
+                    raise ValueError(f"Incorrect motion-based aim at action {e['seq']}")
+                row["recomputedShots"] += 1
+            targets = stationary_targets(state, a, pogo)
             if a["x"] not in targets:
                 row["changedAimMin"] += 1
                 if row["firstChangedVideoMs"] is None:
@@ -186,4 +223,5 @@ if __name__ == "__main__":
     print("Recomputed tree paths:", sum(r["observed"] is not None for r in result))
     print("Confirmed timed actions:", sum(r["confirmed"] for r in result))
     print("Confirmed prediction-based shots:", sum(r["confirmedShots"] for r in result))
+    print("Independently recomputed aim:", sum(r["recomputedShots"] for r in result))
     print("Different from stationary targeting (lower bound):", sum(r["changedAimMin"] for r in result))

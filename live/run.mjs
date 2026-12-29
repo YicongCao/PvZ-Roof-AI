@@ -131,6 +131,12 @@ try {
     if(policyState.timing!==previousDecision)emit('decisions',{ms,seq,...policyState.timing})
     if(!lastStamp||ms-lastStamp>=1000||a&&a.kind!=='collect') {
       const output={ms,seq,...s}
+      if(a?.kind==='fire') {
+        // Retain only the short, already observed tracks used for this shot.
+        output.aimAge=s.t-policyState.since
+        output.aimTracks=s.enemies.filter(e=>Math.abs(a.target-e.r)<=1&&e.x>=410&&
+          e.type!==20&&e.type!==24).map(e=>[e.key,policyState.history.get(e.key).map(p=>[p.t,p.x])])
+      }
       emit('observations',output)
       writeFileSync(join(dir,'current.tmp'),JSON.stringify(output))
       renameSync(join(dir,'current.tmp'),join(dir,'current.json'))

@@ -38,6 +38,24 @@ class PolicyEvidence(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"Repeated"):
             evidence.infer(self.model,[self.row,self.row])
 
+    def test_full_motion_history_can_reconstruct_the_logged_aim(self):
+        enemy = dict(type=12, hp=1200, x=755, r=1, helmet=0, shield=0, key=7,
+                     eat=False, chilled=False, frozen=False)
+        track = [[100,780],[175,761],[200,755]]
+        table = {"12/0/*/5": 89, "12/0": 71.5}
+        state = dict(t=200,enemies=[enemy],aimTracks=[[7,track]],aimAge=175)
+        shot = dict(target=1,x=748,pair=True)
+        self.assertEqual(evidence.lead_distance(200,enemy,track,table),89)
+        self.assertEqual(evidence.stationary_targets(state,shot,True), {764})
+        self.assertEqual(evidence.targets_for(state,shot,True,dict(lead=table)), {748})
+        enemy["frozen"]=True
+        self.assertEqual(evidence.targets_for(state,shot,True,dict(lead=table)), {764})
+        with self.assertRaisesRegex(ValueError, "Inconsistent"):
+            evidence.targets_for(state | dict(aimTracks=[]),shot,True,dict(lead=table))
+        track.insert(0, [210,750])
+        with self.assertRaisesRegex(ValueError, "history"):
+            evidence.lead_distance(200,enemy,track,table)
+
     def test_zero_displacement_comparison_respects_row_and_pair_bounds(self):
         enemy = dict(type=0, hp=270, x=600, r=2, helmet=0, shield=0)
         state = dict(enemies=[enemy, enemy | dict(r=4,type=32,x=779),

@@ -1,4 +1,4 @@
-import {before,chooseDeck,sustain,frost,formation,airDefense} from './tactics.mjs'
+import {before,chooseDeck,sustain,frost,formation,airDefense,pairedShot} from './tactics.mjs'
 export {onResult} from './tactics.mjs'
 import {consider,timeCherry} from './timing.mjs'
 export const first=[1,33,32,34,39,44,17,4,2,41]
@@ -80,8 +80,13 @@ export function opening(s,m={}) {
     const a=grow(32,r,2,'cover')||grow(34,r,2,'cover')
     if(a)return a
   }
-  if(start>=9&&s.wave>=5&&slot(41)!==undefined) {
-    for(const r of [1,3])if(cells[r][0].plant?.type===1)return place(41,r,0,'double income')
+  if(start>=9&&s.wave>=5) {
+    const line=m.formation==='ten'?4:0
+    for(const r of m.formation==='ten'?[2,0,4]:[1,3]) {
+      const v=cells[r][line]
+      if(v.plant?.type===1&&slot(41)!==undefined)return place(41,r,line,'double income')
+      if(line===4&&v.pot&&!v.plant&&s.sun>=125&&slot(1)!==undefined)return place(1,r,line,'income')
+    }
   }
   if(start>=5&&slot(33)!==undefined&&s.sun>=75) {
     for(const c of expand.slice(0,s.wave<6?1:s.wave<10?2:4))for(const {r} of lanes)
@@ -112,7 +117,8 @@ export function decide(s,m={}) {
   consider(s,m)
   if(s.cursor!==0)return {kind:'clear'}
   const b=board(s)
-  return airDefense(s,m,b)||frost(s,m,b)||pickup(s)||timeCherry(s,m,b)||(s.round===0?opening(s,m):sustain(s,m,b))
+  return airDefense(s,m,b)||frost(s,m,b)||pairedShot(s,m,b)||pickup(s)||
+    timeCherry(s,m,b)||(s.round===0?opening(s,m):sustain(s,m,b))
 }
 
 // Selecting a card also marks it inactive. A card still on the cursor after
@@ -122,7 +128,7 @@ export function planted(s,a,sent) {
     s.plants.some(p=>p.type===a.type&&p.r===a.r&&p.c===a.c))
 }
 
-export const version='roof-v1.4'
+export const version='roof-v1.5'
 export function deckFor(round,m={}) {
   return round ? chooseDeck(round,m) : first
 }

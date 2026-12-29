@@ -2,8 +2,8 @@
 // It never calls the game's editor. The caller executes at most one intent per observation.
 import {aim,track} from './lead.mjs'
 const order=[1,3,2,0,4]
-// Both formations use 30 tiles. The rear layout trades more exposed income
-// for moving the five forward guns out of the observed imp landing zone.
+// The eight-cannon formations use 30 tiles. The rear layout trades more
+// exposed income for moving the five forward guns away from some imps.
 function layout(cob,melon,utility) {
   const launchers=[...order.map(r=>[r,cob]),[2,0],[0,0],[4,0]]
   const protectedCells=[[1,1],[3,1],[1,utility],[3,utility]]
@@ -14,9 +14,19 @@ function layout(cob,melon,utility) {
     butter:cob===2 ? 3 : 4,expand:cob===2 ? [4,3,5,6] : [3,4,5,6]}
 }
 const classic=layout(4,3,2),rear=layout(2,4,5)
+// The central three columns of the ten-cannon layout can all take shells.
+// The outside launchers cover rows 1-3 and 3-5 on each visible wave.
+const ten={
+  launchers:[[1,5],[3,5],[2,0],[0,0],[4,0],[2,5],[0,5],[4,5],[1,0],[3,0]],
+  protectedCells:[[1,2],[3,2],[1,4],[3,4]],
+  income:[[2,4],[0,4],[4,4],[2,2],[0,2],[4,2]],
+  armor:[3,4,2].flatMap(c=>order.map(r=>[r,c])),
+  melon:3,utility:4,butter:5,expand:[3,4,5,6]
+}
 export function formation(name='classic') {
   if(name==='classic')return classic
   if(name==='rear')return rear
+  if(name==='ten')return ten
   throw Error('Unknown roof formation')
 }
 const danger=new Set([7,12,15,18,21,22,23,32])
@@ -35,6 +45,7 @@ export function before(s,m) {
   if(m.wave!==s.wave) {
     m.wave=s.wave
     m.since=s.t
+    m.covered=new Set()
     m.warnStart=null
   }
   if(s.warning&&m.warnStart==null)m.warnStart=s.t
@@ -51,23 +62,25 @@ export function onResult(s,a,ok,m) {
     return
   }
   if(a.kind==='fire')m.air.push({x:a.x,r:a.target,t:s.t})
+  if(a.kind==='fire'&&a.pair)m.covered.add(a.target)
   if(a.kind==='plant'&&[2,17,20].includes(a.type))m.recent['lane'+a.r]=s.t
   if(a.kind==='plant'||a.kind==='fire')m.recent[a.type??47]=s.t
 }
 
 export function chooseDeck(round,m) {
+  const plan=formation(m.formation)
   const tiles=m.lastBoard??[]
   const count=t=>tiles.filter(p=>p.type===t).length
   // Two instant counters are more useful than an ice/coffee pair against
   // vehicles before there is an artillery battery.
   const early=(count(47)<2 && count(44)<5)||m.hasWarning===false
   const deck=early ? [33,27,2,17,20] : [33,27,2,14,35]
-  if(count(47)<8)deck.push(34,47)
+  if(count(47)<plan.launchers.length)deck.push(34,47)
   if(count(44)+count(39)<5)deck.push(39)
   if(count(44)<5)deck.push(44)
   if(count(37)<4)deck.push(37)
-  if(round>1&&count(41)<5) {
-    if(count(1)+count(41)<5)deck.splice(5,0,1)
+  if(round>1&&count(41)<plan.income.length) {
+    if(count(1)+count(41)<plan.income.length)deck.splice(5,0,1)
     else deck.push(1)
     deck.push(41)
   }
@@ -75,8 +88,32 @@ export function chooseDeck(round,m) {
   return deck.slice(0,10)
 }
 
+export function pairedShot(s,m,b) {
+  if(m.formation!=='ten'||s.wave===0||m.covered.size===2)return
+  const count=b.count(47)
+  if(count<8)return
+  // With ten guns a pair can be sustained about every 700 ticks. The first
+  // observation of a flag wave comes later because serialization is deferred.
+  const age=s.t-m.since, delay=count>=10?100:count===9?182:275
+  if(age<delay-(s.wave%10===0?140:0))return
+  const ready=s.plants.filter(p=>p.type===47&&p.state===37&&
+    !(m.failed[key({kind:'fire',r:p.r,c:p.c})]>s.t))
+  if(!ready.length)return
+  for(const r of [1,3]) {
+    if(m.covered.has(r)||m.air.some(a=>a.r===r))continue
+    const side=s.enemies.filter(e=>e.x>=410&&Math.abs(e.r-r)<=1&&e.type!==20&&e.type!==24)
+    if(!side.length)continue
+    const x=Math.min(764,Math.max(age<=230?720:640,aim(s,m,side,r)))
+    const gun=ready.find(p=>p.c===(r===1?0:5))??ready[0]
+    return {kind:'fire',r:gun.r,c:gun.c,x,y:110+85*r,target:r,why:'predicted impact',pair:true}
+  }
+}
+
 function artillery(s,m,foes) {
   const battery=s.plants.filter(p=>p.type===47)
+  // Keep the following pair charged. Extra shots are useful on delayed
+  // waves and during the last cleanup before selecting a fresh deck.
+  if(m.formation==='ten' && battery.length>=8 && s.t-m.since<(s.wave===20?530:920))return
   const available=battery.filter(p=>p.state===37 && !(m.failed[key({...p,kind:'fire',type:undefined})]>s.t))
   if(!available.length||!foes.length)return
   const since=s.t-m.since
@@ -119,14 +156,15 @@ export function frost(s,m,b) {
   if(frozen&&age>=494&&s.t-(m.recent[35]??-500)>320)
     return b.place(35,frozen.r,frozen.c,'wake before flag')
   if(frozen||s.sun<150||b.slot(14)===undefined||s.wave!==19&&s.sun<400)return
-  for(const c of [6,7,5,8,4])for(const r of order) {
+  const reserve=m.formation==='ten'?7:6
+  for(const c of [reserve,6,7,5,8,4])for(const r of order) {
     const v=b.cells[r][c]
     if(v.pot&&!v.plant&&!(m.failed[key({kind:'plant',type:14,r,c})]>s.t))
       return b.place(14,r,c,'freeze defense')
   }
   if(s.sun>=175)for(const r of order) {
-    const a=b.place(33,r,6,'freeze base')
-    if(a&&!b.cells[r][6].pot&&!(m.failed[key(a)]>s.t))return a
+    const a=b.place(33,r,reserve,'freeze base')
+    if(a&&!b.cells[r][reserve].pot&&!(m.failed[key(a)]>s.t))return a
   }
 }
 
@@ -264,7 +302,7 @@ export function sustain(s,m,b) {
   for(const [r,c] of income) {
     const v=cells[r][c]
     if(v.plant?.type===41)continue
-    if(c===utility&&!cells[r][melon].plant)continue
+    if(c>=2&&!cells[r][melon].plant)continue
     if(v.plant?.type===1) {
       const a=place(41,r,c,'double income')
       if(valid(a))return a
@@ -308,9 +346,10 @@ export function sustain(s,m,b) {
     const a=shield()
     if(a)return a
   }
+  const reserve=m.formation==='ten'?7:6
   if(s.sun>125)for(const r of order) {
-    if(cells[r][6].pot||land.some(e=>e.r===r&&e.x<650))continue
-    const a=place(33,r,6,'reserve tile')
+    if(cells[r][reserve].pot||land.some(e=>e.r===r&&e.x<650))continue
+    const a=place(33,r,reserve,'reserve tile')
     if(valid(a))return a
   }
 }

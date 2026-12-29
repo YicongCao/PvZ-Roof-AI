@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {decide,deckFor,price,board,onResult,planted} from '../live/policy.mjs'
 import {consider,predict,timeCherry} from '../live/timing.mjs'
-import {before,frost,sustain,formation} from '../live/tactics.mjs'
+import {before,frost,sustain,formation,pairedShot} from '../live/tactics.mjs'
 import {observe} from '../live/observe.mjs'
 import {track,project,aim} from '../live/lead.mjs'
 import {sampling} from '../live/sampling.mjs'
@@ -59,11 +59,12 @@ test('an intact economy can defend the second roof finale and replenish guns',()
   assert.ok([34,47].every(k=>deckFor(5,{lastBoard}).includes(k)))
 })
 
-test('both formation plans can fill six columns with no overlap',()=>{
+test('each formation can fill its footprint without overlapping cells',()=>{
   assert.throws(()=>formation('invalid'),/Unknown/)
-  for(const name of ['classic','rear']) {
+  for(const name of ['classic','rear','ten']) {
     const plan=formation(name)
-    assert.deepEqual(plan.launchers.slice(0,5).map(x=>x[1]),Array(5).fill(name==='rear'?2:4))
+    const front={classic:4,rear:2,ten:5}[name]
+    assert.equal(plan.launchers.filter(x=>x[1]===front).length,5)
     const s=initial(4), m={formation:name}
     s.sun=9990
     s.cards=[33,1,41,37,30,39,44,34,47,2].map((type,slot)=>({type,slot,active:true}))
@@ -91,13 +92,41 @@ test('both formation plans can fill six columns with no overlap',()=>{
       s.t+=100
     }
     const b=board(s)
-    assert.deepEqual([47,44,41,37,30].map(b.count),[8,5,5,4,14])
+    assert.deepEqual([47,44,41,37,30].map(b.count),name==='ten'?[10,5,6,4,15]:[8,5,5,4,14])
     for(const [r,c] of plan.launchers)assert.equal(b.cells[r][c].plant.type,47)
     for(const r of b.cells) {
       assert.equal(r[plan.melon].plant.type,44)
-      assert.ok(r.slice(0,6).every(x=>x.plant))
+      assert.ok(r.slice(0,name==='ten'?7:6).every(x=>x.plant))
     }
   }
+})
+
+test('ten-cannon pairs separate lanes, use ready guns and reset on a new wave',()=>{
+  const s=initial(12),m={formation:'ten'}
+  s.wave=5
+  for(const [r,c] of formation('ten').launchers)s.plants.push({type:47,r,c,state:37})
+  s.enemies=[{...mob(1,782),key:1},{...mob(4,765),key:2}]
+  before(s,m)
+  const b=board(s)
+  s.t+=99
+  assert.equal(pairedShot(s,m,b),undefined)
+  s.t++
+  const first=pairedShot(s,m,b)
+  assert.deepEqual([first.c,first.target,first.pair],[0,1,true])
+  onResult(s,first,true,m)
+  const second=pairedShot(s,m,b)
+  assert.deepEqual([second.c,second.target,second.pair],[5,3,true])
+  onResult(s,second,true,m)
+  s.t+=520
+  before(s,m)
+  assert.equal(pairedShot(s,m,b),undefined)
+  s.wave++
+  before(s,m)
+  assert.equal(m.covered.size,0)
+  assert.equal(pairedShot(s,m,b),undefined)
+  s.enemies=[]
+  s.t+=300
+  assert.equal(pairedShot(s,m,b),undefined)
 })
 
 test('separate base layer, escalating prices and launcher occupancy',()=>{

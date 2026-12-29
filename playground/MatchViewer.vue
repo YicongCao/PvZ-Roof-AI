@@ -27,7 +27,31 @@ const chapter=computed(()=>current.value.flags)
 const checkpoint=computed(()=>wasm.details[chapter.value-1])
 type Move=typeof wasm.moves[number] & {staticX?:number}
 const moves:Move[]=wasm.moves
-const focus=ref('flags')
+const highlights=(()=>{
+  const first=moves.find(a=>a.kind==='fire')
+  if(!first||flags<8)return []
+  const points=[{ms:0,label:'开局选卡'},{ms:first.ack,label:'首次开炮'}]
+  const guns=moves.filter(a=>a.kind==='plant'&&a.type===47).slice(0,10)
+  if(new Set(guns.map(g=>g.r*9+g.c)).size===10)
+    points.push({ms:guns[9].ack,label:'建造第 10 门炮'})
+  // Keep the later example for tied shifts. Use recorded times rather
+  // than a fixed clip list so another film can be indexed as well.
+  let largest=0, sample:Move|undefined
+  for(const a of moves){
+    if(a.kind!=='fire'||a.staticX==null)continue
+    const shift=Math.abs(a.x-a.staticX)
+    if(shift&&shift>=largest){largest=shift;sample=a}
+  }
+  if(sample)points.push({ms:sample.ack,label:'预判调整 '+largest+' 像素'})
+  const peak=Math.max(...wasm.details.map(p=>p.cannons))
+  const dip=wasm.details.slice(Math.floor(flags/2),-1).reverse().find(p=>p.cannons<=peak-2)
+  if(dip)points.push({ms:dip.wallMs,label:dip.flags+' 旗 · 剩 '+dip.cannons+' 门炮'})
+  const last=record.rows.find(p=>p.stage===film.decks-1&&p.wave===0)
+  if(last)points.push({ms:last.ms,label:'最后一次换卡'})
+  points.push({ms:entries[flags].ms,label:flags+' 旗结算'})
+  return points.sort((a,b)=>a.ms-b.ms)
+})()
+const focus=ref(attached&&highlights.length?'highlights':'flags')
 const groups=[
   {id:'lead',label:'预判改变瞄准点',moves:moves.filter(a=>a.kind==='fire'&&a.staticX!=null&&a.staticX!==a.x)},
   {id:'tree',label:'决策树投放',moves:moves.filter(a=>a.why==='timing tree')},
@@ -38,6 +62,10 @@ const groups=[
 const filtered=computed(()=>groups.find(g=>g.id===focus.value)?.moves??[])
 const active=computed(()=>{
   if(focus.value==='flags')return chapter.value
+  if(focus.value==='highlights'){
+    for(let i=highlights.length-1;i>0;i--)if(highlights[i].ms<=time.value*5000)return i
+    return 0
+  }
   const list=filtered.value, wall=time.value*5000
   let lo=0,hi=list.length
   while(lo<hi) {
@@ -51,7 +79,7 @@ const describe=(a:Move)=>focus.value==='lead'?(a.target+1)+' 路 · '+a.staticX+
   a.kind==='fire'?'瞄准第 '+(a.target+1)+' 路 · x '+a.x:
   (a.kind==='shovel'?'铲除':plantName(a.type))+' · '+(a.r+1)+' 路 '+(a.c+1)+' 列'
 const fmt=(s:number)=>{
-  const sec=Math.floor(s)
+  const sec=Math.round(s)
   const h=Math.floor(sec/3600)
   const part=(n:number)=>String(n).padStart(2,'0')
   return (h?h+':':'')+part(Math.floor(sec/60)%60)+':'+part(sec%60)
@@ -69,7 +97,10 @@ async function toggle() {
   const v=video.value
   if(!v||!ready.value)return
   if(!v.paused){v.pause();return}
-  try {await v.play()}
+  // The verified stream is silent. Embedded viewers can still require
+  // the muted flag before allowing play(), even without an audio track.
+  v.muted=true
+  try {await v.play();message.value=''}
   catch(e) {
     if(!(e instanceof DOMException&&e.name==='AbortError'))message.value='未能播放，请用本机播放器打开。'
   }
@@ -131,7 +162,7 @@ onBeforeUnmount(release)
       <span>{{fmt(film.elapsedMs/1000)}} → {{fmt(film.duration)}}（5×）</span></div>
     <div class="player-grid" :class="{attached:!!url}">
       <div class="film-left" ref="panel">
-        <video v-if="url" ref="video" playsinline preload="auto" :src="url" aria-label="5 倍速实机录屏"
+        <video v-if="url" ref="video" muted playsinline preload="auto" :src="url" aria-label="5 倍速实机录屏"
           @click="toggle" @play="playing=true" @pause="playing=false" @ended="playing=false"
           @loadedmetadata="onLoaded" @timeupdate="update" @seeked="update"
           @error="message='浏览器无法播放该视频，请尝试用本机播放器打开。'"></video>
@@ -171,12 +202,19 @@ onBeforeUnmount(release)
       </div>
       <div class="film-right">
         <select v-model="focus" aria-label="定位旗数或策略动作">
+          <option v-if="highlights.length" value="highlights">关键时刻</option>
           <option value="flags">逐旗章节</option>
           <option v-for="g in groups" :key="g.id" :value="g.id">{{g.label}} · {{g.moves.length}}</option>
         </select>
         <div v-if="focus==='lead'" class="aim-key">横坐标　静止假设 → 实际瞄准</div>
         <div class="chapters" ref="list" aria-label="对局章节">
-          <template v-if="focus==='flags'">
+          <template v-if="focus==='highlights'">
+            <button v-for="(p,i) in highlights" type="button" :key="p.label" :aria-current="active===i?'step':undefined"
+              @click="seek(p.ms/5000)">
+              <span>{{p.label}}</span><time>{{fmt(p.ms/5000)}}</time>
+            </button>
+          </template>
+          <template v-else-if="focus==='flags'">
             <button v-for="(row,i) in entries" type="button" :key="row.ms" :aria-current="chapter===row.flags?'step':undefined"
               @click="seek(i?row.ms/5000:0)">
               <span>{{i?'完成 '+row.flags+' 旗':'开局选卡'}}</span><time>{{fmt(i?row.ms/5000:0)}}</time>
@@ -201,7 +239,7 @@ onBeforeUnmount(release)
 .run-info{margin:8px 0 18px;display:flex;flex-wrap:wrap;gap:0 16px;color:#557069;font-size:13px;line-height:1.65}
 .player-grid{display:grid;grid-template-columns:minmax(0,1fr) 224px;gap:20px}
 .film-left,.film-right{min-width:0}
-video{background:#122830;border-radius:9px;width:100%;display:block;max-height:56vh;aspect-ratio:1280/1020;cursor:pointer}
+video{background:#122830;border-radius:9px;width:100%;display:block;max-height:clamp(265px,90vh - 300px,56vh);aspect-ratio:1280/1020;cursor:pointer}
 .film-left:fullscreen{padding:12px;background:#fff;display:flex;flex-direction:column}
 .film-left:fullscreen video{flex:1;min-height:0;max-height:none}
 .pick-film{display:grid;place-content:center;text-align:center;border:1px dashed #adcbc1;background:#f4f9f7;border-radius:9px;min-height:152px;padding:14px}
@@ -224,7 +262,7 @@ input[type=range]{display:block;cursor:pointer;width:100%;margin:0;accent-color:
 .aim-key{font-size:12px;color:#47655e;padding-inline:6px}
 .film-right select{width:100%;background-color:#fff;color:#173d38;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:13px}
 .chapters{overflow:auto;max-height:min(36vh,230px);padding:4px;background:#f3f7f6;border-radius:10px}
-.attached .chapters{max-height:calc(56vh - 45px)}
+.attached .chapters{max-height:clamp(215px,90vh - 345px,56vh - 45px)}
 .chapters button{width:100%;padding:10px 9px;font-size:13px;font-weight:500;text-align:left;line-height:1.45}
 .chapters time{font-size:12px;flex:none}
 .chapters button[aria-current=step]{background:#d6f4e9;color:#045542;font-weight:650}
@@ -235,5 +273,6 @@ input[type=range]{display:block;cursor:pointer;width:100%;margin:0;accent-color:
   .movie-timing{font-size:12px;gap:6px}
   .attached .movie-timing strong{order:5;width:100%}
   .attached .movie-timing time{margin-left:0;margin-right:auto}
+  .film-actions{order:-1}
 }
 </style>

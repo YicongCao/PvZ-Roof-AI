@@ -45,6 +45,7 @@ async function resized(width,height=900) {
   assert.ok(dims[0]<=dims[1],width+'px overflow '+dims)
 }
 async function chooseCheckpoint() {
+  await page.getByLabel('定位旗数或策略动作').selectOption('flags')
   await by('下一旗').click()
   await page.waitForFunction(()=>document.querySelector('.run-actions b')?.textContent?.startsWith('1 /'))
   await page.locator('.chapters button').last().click()
@@ -193,6 +194,33 @@ try {
     await page.locator('video').waitFor()
     await page.waitForFunction(()=>document.querySelector('video')?.readyState>=2)
     assert.equal(await page.locator('video').evaluate(v=>v.videoWidth),896)
+    await page.locator('.movie-timing .start').evaluate(button=>button.click())
+    await page.waitForFunction(()=>{
+      const v=document.querySelector('video')
+      return v.muted&&!v.paused&&v.currentTime>.15
+    })
+    await by('暂停录像').click()
+    assert.equal(await page.locator('dialog [role=alert]').count(),0)
+    if(last.flags>=8&&record.moves.some(m=>m.kind==='fire')){
+      assert.equal(await page.getByLabel('定位旗数或策略动作').inputValue(),'highlights')
+      await resized(1366,768)
+      await view('highlights')
+      await page.getByText('首次开炮',{exact:true}).click()
+      await page.waitForFunction(t=>Math.abs(document.querySelector('video')?.currentTime-t)<.1,
+        record.moves.find(a=>a.kind==='fire').ack/5000)
+      const shifts=record.moves.filter(m=>m.staticX!=null&&m.staticX!==m.x)
+      if(shifts.length){
+        const distance=m=>Math.abs(m.x-m.staticX)
+        const largest=shifts.reduce((x,y)=>distance(x)>distance(y)?x:y)
+        await page.getByText('预判调整 '+distance(largest)+' 像素',{exact:true}).click()
+        await page.waitForFunction(t=>{
+          const v=document.querySelector('video')
+          return v&&!v.seeking&&Math.abs(v.currentTime-t)<.1
+        },largest.ack/5000)
+        await view('largest-shift')
+      }
+      await resized(1430,920)
+    }
     await by('看结算').click()
     await page.waitForFunction(()=>document.querySelector('video')?.seeking===false)
     assert.equal(await page.locator('.run-actions b').textContent(),last.flags+' / '+last.flags+' 旗')

@@ -1,0 +1,46 @@
+{
+  "engine": "9982efa2541c69b41da70dd1d600b5915e7c83795690ef13c52ff4c9d7cdd960",
+  "policy": "roof-v1.13",
+  "mode": 15,
+  "flags": 50,
+  "waves": 500,
+  "chapters": 51,
+  "decks": 25,
+  "wallMs": 6429254,
+  "duration": 1285.8666666666666,
+  "fps": 30,
+  "speed": 5,
+  "repeated": 0,
+  "maxGapMs": 183,
+  "gameSize": [
+    1280,
+    960
+  ],
+  "videoSize": [
+    1280,
+    1020
+  ],
+  "audioStreams": 0,
+  "maxPtsErrorMs": {
+    "capture.mkv": 0.333333,
+    "roof-50-flags-5x.mp4": 0.000333
+  },
+  "gameFrameSsim": {
+    "frames": 38576,
+    "mean": 0.990032,
+    "minimum": 0.975786,
+    "worstFrame": 33240
+  },
+  "sha256": {
+    "checkpoints.json": "b4665d2ee2d52e4fab7f585de83a53b1c4dd0b79e543ca644d260f5af887212e",
+    "roof-50-flags-5x.mp4": "f6a09fc49fbe81ae160246622ae32d07671cdeaa8a717bee483cbbc877c091c5",
+    "events.ndjson": "d4e8802b403714576a21f7b3c2bb7eafa7dfb9b71a03cec9406a7dd5db33237e",
+    "frames.csv": "96ae97e1359cbdacfb56a7745915670a0b0018cce77cbf3b5b04bf27d4b73d94",
+    "inputs.ndjson": "b07b14bae8a5da0a0702a9dd85adc49e35480ddaac8511d52d0a6d97065c85aa",
+    "receipts.ndjson": "3d9d411ac93e470a00bff97a0d3bf3187f7104af9699200899a77312a1e73ee7",
+    "observations.ndjson": "814f69e64dbe0b4975d512272c24f2d679135e44d05bada6f6f2241e6939a159",
+    "summary.json": "e6022e618546928d41d1d2579ada6e30a4952a89f31d33f510b211b42e34fec9",
+    "capture.mkv": "0b41c0a93768e6fb5ddc8ec5b7560df912d940ea2a30128134fdd448429a3e3b",
+    "decisions.ndjson": "7fcff0d4f952b272b07b78ff60ab6d2c7b7e229b1723bdc447ac866f52d861f9"
+  }
+}

@@ -84,6 +84,8 @@ v1.4 开始依据可见冰道左沿排除结冰格。种植后必须清空光标
 
 `python3 scripts/footage.py runs/guest/<id> --compare` 读取原片和输出的 MP4，复核哈希、时间戳、音轨、尺寸和章节。原片已按每秒 30 帧封装，采集的实际频率是每秒 6 帧。将成片新增的底栏裁掉后，按帧号一一对齐游戏画面并计算结构相似度 SSIM。报告中 `worstFrame` 从 0 开始，`maxPtsErrorMs` 为各帧实际显示时间和预期显示时间的最大偏差，单位为毫秒。相似度反映转码对画面的影响。旗数和动作另外依据游戏记录核验。
 
+第 27 局另将 50 次计旗保存为 `benchmarks/wasm-flags.csv`，将 500 个波次的决策和回执保存为 `benchmarks/wasm-decisions.csv`。`benchmarks/wasm-video.json` 的摘要对应完整版，`dist/local/` 下的轻量版会有不同哈希。使用相同视频时间索引时，`21:24.973` 对应第 50 旗。
+
 ## 多局核对
 
 `python3 scripts/trials.py runs/guest/match10 runs/guest/match11` 从本机录制目录生成 CSV。需要完整 Git 历史，脚本逐个比较开局时记录的控制器和模型 SHA-256，给出首个全部匹配的提交。仅合并目标同为 50、引擎相同、没有中途换策略且以达标或实际失守结束的记录。视频编码和影片哈希由 `footage.py` 另行核验。

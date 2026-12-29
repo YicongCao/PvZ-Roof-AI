@@ -46,7 +46,7 @@ export function chooseDeck(round,m) {
   const count=t=>tiles.filter(p=>p.type===t).length
   // Two instant counters are more useful than an ice/coffee pair against
   // vehicles before there is an artillery battery.
-  const early=round===1||count(47)<2||m.hasWarning===false
+  const early=(count(47)<2 && count(44)<5)||m.hasWarning===false
   const deck=early ? [33,27,2,17,20] : [33,27,2,14,35]
   if(count(47)<8)deck.push(34,47)
   if(count(44)+count(39)<5)deck.push(39)
@@ -57,7 +57,7 @@ export function chooseDeck(round,m) {
     else deck.push(1)
     deck.push(41)
   }
-  for(const type of [20,30,17,1,41,34,47,37,39,44,3])if(!deck.includes(type))deck.push(type)
+  for(const type of [20,17,30,34,47,37,39,44,1,41,3])if(!deck.includes(type))deck.push(type)
   return deck.slice(0,10)
 }
 
@@ -80,8 +80,8 @@ function artillery(s,m,foes) {
     const mass=battery.length>=6 ? 4 : battery.length>=3 ? 7 : 11
     if(!urgent && score<mass)continue
     if(battery.length<3 && available.length===1 && !urgent && !problem.length && since<720)continue
-    if(!urgent && since<330)continue
-    if(urgent && since<260 && nearest>645)continue
+    if(!urgent && since<355)continue
+    if(urgent && since<295 && nearest>645)continue
     if(!urgent && available.length<2 && score<8)continue
     goals.push({r,score,side})
   }
@@ -216,6 +216,7 @@ export function sustain(s,m,b) {
   // Restore a pot before spending a card on the top layer.
   if(s.wave===19 && s.sun<245 && s.cards.some(c=>c.type===14))return
   if(flying.length && s.sun<200 && s.cards.some(k=>k.type===27))return
+  if(s.wave>0 && front.some(e=>danger.has(e.type)&&e.x<625) && s.sun<150)return
   for(const c of [0,1,2,3,4,5])for(const r of order) {
     if(cells[r][c].pot || land.some(e=>e.r===r&&e.x<c*80+140))continue
     const a=place(33,r,c,'restore base')
@@ -241,7 +242,7 @@ export function sustain(s,m,b) {
     if(v.plant?.type===1) {
       const a=place(41,r,c,'double income')
       if(valid(a))return a
-    } else if(slot(1)!==undefined){
+    } else if(slot(1)!==undefined&&(!v.plant||s.cards.some(k=>k.type===41))){
       const a=v.plant?canShovel(v.plant)&&shovel(v.plant):grow(1,r,c,'income')
       if(valid(a))return a
     }
@@ -264,6 +265,7 @@ export function sustain(s,m,b) {
     const parts=[cells[r][c],cells[r][c+1]]
     if(parts.some(v=>v.plant?.type===47))continue
     if(parts.every(v=>v.plant?.type===34)) {
+      if(count(47)>=4 && s.sun<625+50*count(47) && s.wave>0)return
       const a=place(47,r,c,'upgrade pair')
       if(valid(a))return a
       if(count(47)<4&&s.cards.some(k=>k.type===47&&k.cooldown<900)&&s.sun<800)return

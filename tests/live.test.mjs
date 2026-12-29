@@ -43,11 +43,19 @@ test('seed selection is bounded across all 25 rounds and changing survivors',()=
     assert.ok(deck.every(n=>Number.isInteger(n)&&n>=0&&n<=47))
     assert.ok(deck.includes(33))
     if(round) {
-      const defense=round===1||n<2 ? [2,17,20,27] : [2,14,27,35]
+      const defense=n<2 ? [2,17,20,27] : [2,14,27,35]
       assert.ok(defense.every(n=>deck.includes(n)))
       if(n<8)assert.ok(deck.includes(34)&&deck.includes(47))
     }
   }
+})
+
+test('an intact economy can defend the second roof finale and replenish guns',()=>{
+  const lastBoard=[...Array.from({length:5},()=>({type:44}))]
+  const deck=deckFor(1,{lastBoard})
+  assert.ok([14,35,17,20,34,47,37].every(k=>deck.includes(k)))
+  for(const type of [37,41,47])lastBoard.push(...Array.from({length:8},()=>({type})))
+  assert.ok([34,47].every(k=>deckFor(5,{lastBoard}).includes(k)))
 })
 
 test('separate base layer, escalating prices and launcher occupancy',()=>{

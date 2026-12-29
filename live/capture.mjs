@@ -47,20 +47,23 @@ export async function capture(page,dir) {
       previous=image
     }
   })().catch(e=>{failed=e})
-  async function finish() {
-    const elapsedMs=clock()
+  async function finish(interrupted=false) {
+    const stopTime=clock()
     active=false
     await loop
+    // Do not fill in a stalled browser's missing tail. Incomplete recordings
+    // are marked explicitly, and cannot be used for a goal result.
+    const elapsedMs=interrupted ? previousMs : stopTime
     if(!failed && previous)while(count<Math.round(elapsedMs/interval))await append(previous,previousMs,true)
     video.stdin.end()
     log.end()
     const [code]=await ended
-    await session.detach()
-    if(failed)throw failed
+    await session.detach().catch(()=>{})
+    if(failed&&!interrupted)throw failed
     if(code!==0||count===0)throw Error('Video encoding failed')
-    const stats={fps,speed,frames:count,duration:count/fps,elapsedMs,repeated,maxGap,clip}
+    const stats={fps,speed,frames:count,duration:count/fps,elapsedMs,repeated,maxGap,clip,interrupted}
     writeFileSync(join(dir,'capture.json'),JSON.stringify(stats,null,2)+'\n')
     return stats
   }
-  return {clock,finish,health(){if(failed)throw failed; return {count,repeated,maxGap}}}
+  return {clock,finish,lastFrame:()=>previousMs,health(){if(failed)throw failed; return {count,repeated,maxGap}}}
 }

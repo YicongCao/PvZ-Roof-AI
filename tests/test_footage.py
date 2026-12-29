@@ -2,6 +2,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"scripts"))
@@ -79,6 +80,26 @@ class Timeline(unittest.TestCase):
         self.frames[7] = "7,100,0"
         with self.assertRaisesRegex(ValueError, "not sequential"):
             self.check_trace()
+
+    def test_interruption_never_yields_a_success(self):
+        self.run["stats"]["interrupted"] = True
+        with self.assertRaisesRegex(ValueError, "goal"):
+            self.check_trace()
+        self.events.append(dict(kind="error", ms=37000, reason="frame stall"))
+        self.run["result"] = "interrupted"
+        self.check_trace()
+        # Legacy renderer did not write summary.json. Keep that distinction
+        # explicit even if the last score happens to equal the target.
+        (self.folder/"summary.json").unlink()
+        (self.folder/"run.json").write_text(json.dumps({"mode":15,"target":2}))
+        (self.folder/"inputs.ndjson").write_text("")
+        fake = dict(streams=[dict(codec_type="video",width=1280,height=960)],
+                    format={"duration":"2.000"})
+        with patch("footage.probe",return_value=fake):
+            record, _, _ = footage.verify(self.folder, partial=True)
+        self.assertEqual(record["result"], "interrupted")
+        self.assertEqual(record["stats"]["elapsedMs"], 9833)
+        self.assertFalse((self.folder/"summary.json").exists())
 
     def test_capture_must_cover_goal_at_requested_speed(self):
         self.run["stats"]["speed"] = 6

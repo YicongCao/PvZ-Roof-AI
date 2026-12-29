@@ -107,10 +107,15 @@ async function filterRequest(route) {
 
 export async function launch() {
   const gpu=process.platform==='darwin'?['--use-angle=metal','--enable-gpu']:[]
-  const browser=await chromium.launch({headless:true,executablePath:browserPath(),
+  const executablePath=browserPath()
+  // Full Chrome reserves a toolbar even in headless mode. Size its real
+  // surface so that the CSS viewport and the compositor have the same bounds.
+  const desktop=executablePath?.includes('Google Chrome.app')
+  if(desktop)gpu.push('--window-size=1280,1120')
+  const browser=await chromium.launch({headless:true,executablePath,
     args:['--mute-audio',...gpu,'--disable-background-timer-throttling',
       '--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
-  const context=await browser.newContext({viewport:{width:1280,height:1030},locale:'zh-CN',
+  const context=await browser.newContext({viewport:desktop?null:{width:1280,height:1030},locale:'zh-CN',
     serviceWorkers:'block',acceptDownloads:false})
   await context.route('**/*',filterRequest)
   await context.addInitScript(()=>{

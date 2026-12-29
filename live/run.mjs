@@ -23,7 +23,7 @@ const emit=(name,s)=>appendFileSync(join(dir,name+'.ndjson'),JSON.stringify(s)+'
 const start=new Date().toISOString()
 const {browser,page}=await launch()
 let film,final,highest=-1,previous='',lastStamp=0,lastProgress=0,plays=0,clicks=0
-let seq=0,stopping=false
+let seq=0,stopping=false,watchdog,stalled=false,heartbeat=0
 process.once('SIGINT',()=>{stopping=true})
 const log=(kind,details={})=>{
   const evt={ms:film?.clock()??0,kind,...details}
@@ -35,11 +35,18 @@ const sourceFiles=['browser','capture','input','lead','observe','policy','run','
 sourceFiles.push('benchmarks/policy-tree.json','benchmarks/lead.json')
 const sources=Object.fromEntries(sourceFiles.map(path=>[path,
   createHash('sha256').update(readFileSync(join(root,path))).digest('hex')]))
-const manifest={start,engine,target,policy:policy.version,session:'full_unlock guest',mode:15,sources}
+const manifest={start,engine,target,policy:policy.version,browser:browser.version(),session:'full_unlock guest',mode:15,sources}
 save('run',manifest)
 try {
   const ctrl=await enterRoof(page)
   film=await capture(page,dir)
+  watchdog=setInterval(()=>{
+    const now=film.clock()
+    if(stalled||now-heartbeat<25000&&now-film.lastFrame()<25000)return
+    stalled=true
+    log('stall',{heartbeat,lastFrame:film.lastFrame()})
+    browser.close({reason:'Guest did not deliver a frame or observation for 25 seconds'}).catch(()=>{})
+  },1000)
   log('entered',await state(page))
   await shot('start')
   const policyState={}
@@ -48,6 +55,7 @@ try {
   while(!stopping) {
     const s=await page.evaluate(observe)
     const ms=film.clock()
+    heartbeat=ms
     film.health()
     if(s?.mode!==15||s.scene===4){
       log('exit',{scene:s?.scene,mode:s?.mode})
@@ -128,20 +136,21 @@ try {
       clicks++
     }
     seq++
-    await wait(a?.kind==='collect'?55:145)
+    await wait(a?.kind==='collect'?92:a?155:198)
   }
   final??='stopped'
   await wait(2300)
   await shot('finish')
   await wait(1900)
 } catch(e) {
-  final='error'
+  final=stalled?'interrupted':'error'
   log('error',{reason:String(e).slice(0,300)})
   await shot('error').catch(()=>{})
   process.exitCode=1
 } finally {
+  clearInterval(watchdog)
   try {
-    const stats=film&&await film.finish()
+    const stats=film&&await film.finish(stalled)
     const summary={...manifest,end:new Date().toISOString(),result:final,highest,plays,clicks,observations:seq,stats}
     save('summary',summary)
     log('summary',summary)

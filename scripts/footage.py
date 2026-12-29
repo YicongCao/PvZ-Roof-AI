@@ -21,8 +21,34 @@ def probe(path):
     return json.loads(info)
 
 
-def verify(folder):
-    run = json.loads((folder / "summary.json").read_text())
+def interrupted_record(folder):
+    """Read a finished raw stream left behind when a renderer stopped responding."""
+    if (folder / "summary.json").exists():
+        raise ValueError("An intact summary already exists")
+    manifest = json.loads((folder / "run.json").read_text())
+    events = list(lines(folder / "events.ndjson"))
+    with (folder / "frames.csv").open() as f:
+        frames = list(csv.DictReader(f))
+    if not frames or not events or events[-1]["kind"] not in ("stall", "error"):
+        raise ValueError("Expected an interrupted capture with a terminal error")
+    last = int(frames[-1]["realMs"])
+    measurements = [int(e["realMs"]) for e in frames]
+    flags = [e["flags"] for e in events if e["kind"] == "flag"]
+    actual = probe(folder / "capture.mkv")
+    streams = [s for s in actual["streams"] if s["codec_type"] == "video"]
+    if len(streams) != 1 or abs(float(actual["format"]["duration"])-len(frames)/30) > 0.05:
+        raise ValueError("Stream does not match frame log")
+    raw, = streams
+    stats = dict(fps=30, speed=5, frames=len(frames), duration=len(frames)/30, elapsedMs=last,
+                 interrupted=True, maxGap=max(b-a for a,b in pairwise([0, *measurements])),
+                 repeated=sum(int(e["duplicate"]) for e in frames),
+                 clip=dict(width=raw["width"], height=raw["height"]))
+    return {**manifest, "stats": stats, "result": "interrupted", "highest": max(flags),
+            "clicks": sum(1 for _ in lines(folder/"inputs.ndjson"))}
+
+
+def verify(folder, partial=False):
+    run = interrupted_record(folder) if partial else json.loads((folder / "summary.json").read_text())
     stats = run["stats"]
     events = list(lines(folder / "events.ndjson"))
     flags = [e for e in events if e["kind"] == "flag"]
@@ -85,7 +111,7 @@ def verify(folder):
     if (total != stats["frames"] or repeated != stats["repeated"] or gap != stats["maxGap"]
             or previous > stats["elapsedMs"] or abs(total/30-stats["duration"]) > 0.001):
         raise ValueError("Capture frame count mismatch")
-    if run["result"] == "goal" and run["highest"] != run["target"]:
+    if run["result"] == "goal" and (run["highest"] != run["target"] or stats.get("interrupted")):
         raise ValueError("Score below requested goal")
     return run, events, flags
 
@@ -137,7 +163,7 @@ def audit(folder, run, events, flags, output):
     checkpoints.write_text(json.dumps(witness(events), separators=(",", ":"))+"\n")
     proof = [checkpoints, output, *(folder / p for p in [
         "events.ndjson", "frames.csv", "inputs.ndjson", "receipts.ndjson", "observations.ndjson",
-        "summary.json", "capture.mkv"])]
+        "summary.json" if (folder / "summary.json").exists() else "run.json", "capture.mkv"])]
     if decisions.exists():
         proof.append(decisions)
     report = {
@@ -166,7 +192,8 @@ def metadata(folder, run, events, flags):
     w, h = stats["clip"]["width"], stats["clip"]["height"]
     pad = 60 if w >= 1200 else 48
     font = 27 if w >= 1200 else 22
-    title = f"屋顶无尽 · {run['highest']} 旗 · 5 倍速"
+    suffix = " · 中断" if run["result"] == "interrupted" else ""
+    title = f"屋顶无尽 · {run['highest']} 旗 · 5 倍速{suffix}"
     meta = [";FFMETADATA1", "title=" + title, "comment=Garden Hub WASM / AI / silent / 5x"]
     for i, e in enumerate(flags):
         start = round(e["ms"] / 5) if i else 0
@@ -192,7 +219,7 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text"""]
         labels.append(f"Dialogue: 0,{stamp(begin)},{stamp(end)},Main,,0,0,0,,{pos}{label}")
 
     caption(0, duration, .022, "Garden Hub    屋顶无尽", "F1F6F6")
-    caption(0, duration, .847, "策略 AI    5×", "8FD1FF")
+    caption(0, duration, .847, "试验局    5×" if suffix else "策略 AI    5×", "8FD1FF")
     white = "ECEFF0"
     steps = [(0, 0, 0, 0)]
     for e in events:
@@ -207,16 +234,17 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text"""]
     return w, h + pad
 
 
-def render(folder, check=False):
+def render(folder, check=False, partial=False):
     folder = folder.resolve()
-    run, events, flags = verify(folder)
+    run, events, flags = verify(folder, partial)
     stats = run["stats"]
     print(f"{run['highest']} flags, {stats['frames']} frames, {stats['elapsedMs']/1000:g}s to "
           f"{stats['duration']:.2f}s at 5x, {stats['repeated']} repeated frames", flush=True)
     if check:
         return
     w, h = metadata(folder, run, events, flags)
-    output = folder / f"roof-{run['highest']:02d}-flags-5x.mp4"
+    prefix = "interrupted-" if run["result"] == "interrupted" else ""
+    output = folder / f"{prefix}roof-{run['highest']:02d}-flags-5x.mp4"
     tmp = output.with_suffix(".part.mp4")
     subprocess.run(["ffmpeg", "-y", "-nostdin", "-v", "error", "-i", "capture.mkv",
                     "-i", "chapters.ffmeta", "-map", "0:v:0", "-map_metadata", "1", "-map_chapters", "1",
@@ -244,5 +272,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder", type=Path)
     p.add_argument("--check", action="store_true")
+    p.add_argument("--partial", action="store_true", help="inspect an interrupted MKV without a run summary")
     args = p.parse_args()
-    render(args.folder, args.check)
+    render(args.folder, args.check, args.partial)

@@ -118,6 +118,18 @@ class Timeline(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not sequential"):
             self.check_trace()
 
+    def test_opening_and_action_zero_must_share_the_observation_clock(self):
+        action=dict(ms=19,t=15,seq=0,round=0,wave=0,sun=50,action=dict(kind="plant",type=1))
+        for f in ["observations","inputs"]:
+            (self.folder/(f+".ndjson")).write_text(json.dumps(action)+"\n")
+        event=dict(kind="act",**action)
+        opening=dict(kind="opening",ms=20,t=15)
+        footage.check_event_times(self.folder,[opening,event])
+        for a,b in [(opening|{"ms":21},event),(opening,event|{"seq":1}),
+                    (opening|{"kind":"flag"},event),(opening,event|{"sun":75})]:
+            with self.assertRaisesRegex(ValueError,"Non-monotone"):
+                footage.check_event_times(self.folder,[a,b])
+
     def test_strategy_index_requires_observed_actions(self):
         inputs = [
             dict(seq=1,ms=1,sent=True,action=dict(kind="collect")),

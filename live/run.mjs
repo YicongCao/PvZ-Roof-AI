@@ -111,7 +111,7 @@ try {
       if(s.sun!==50||s.wave!==0||s.flags!==0||s.plants.length!==15||
         s.plants.some(p=>p.type!==33||p.c>2)||s.mowers.length!==5)
         throw Error('Unexpected roof opening')
-      log('opening',{t:s.t,sun:s.sun,pots:s.plants.length,mowers:s.mowers.length})
+      log('opening',{ms,t:s.t,sun:s.sun,pots:s.plants.length,mowers:s.mowers.length})
     }
     if(lastAction) {
       const a=lastAction.action

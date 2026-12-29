@@ -47,6 +47,24 @@ def interrupted_record(folder):
             "clicks": sum(1 for _ in lines(folder/"inputs.ndjson"))}
 
 
+def check_event_times(folder, events):
+    for a, b in pairwise(events):
+        if a["ms"] <= b["ms"]:
+            continue
+        # In old recordings 'opening' was stamped after the opening checks,
+        # whereas action 0 retained the clock of the shared observation.
+        # Only this pair can straddle a millisecond. Confirm the common
+        # frame with both original streams. Never adjust capture/flag times.
+        if (a["kind"] == "opening" and b["kind"] == "act" and b["seq"] == 0
+                and a["ms"] == b["ms"]+1 and a.get("t") == b["t"]):
+            obs = next(lines(folder/"observations.ndjson"))
+            first = next(lines(folder/"inputs.ndjson"))
+            if (all(obs[k] == first[k] == b[k] for k in ("ms","t","seq","round","wave","sun"))
+                    and first["action"] == b["action"] and not obs["round"] and not obs["wave"]):
+                continue
+        raise ValueError("Non-monotone event times")
+
+
 def verify(folder, partial=False):
     run = interrupted_record(folder) if partial else json.loads((folder / "summary.json").read_text())
     stats = run["stats"]
@@ -58,8 +76,7 @@ def verify(folder, partial=False):
             or events[0]["flags"] != 0 or events[0]["kind"] != "entered"
             or sum(e["kind"] == "entered" for e in events) != 1):
         raise ValueError("Expected a fresh roof game")
-    if any(a["ms"] > b["ms"] for a, b in pairwise(events)):
-        raise ValueError("Non-monotone event times")
+    check_event_times(folder, events)
     if any(a["ms"] >= b["ms"] for a, b in pairwise(flags)):
         raise ValueError("Non-monotone flag times")
     for e in flags:

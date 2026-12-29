@@ -1,0 +1,127 @@
+"""Replay the WASM controller's decisions with the original Python training code."""
+import argparse
+import json
+from pathlib import Path
+
+from dependencies import ROOT
+from footage import digest, lines, verify
+from policy import predict
+from review import write_csv
+
+
+def blank(key):
+    return dict(round=key[0]+1, wave=key[1], videoMs=None, observed=None, visible=None,
+                central_front_x=None, front_x=None, pogo=None, tick=None, due=None,
+                attempts=0, confirmed=0, firstActionVideoMs=None,
+                predictedShots=0, confirmedShots=0)
+
+
+def infer(model, decisions):
+    previous = (-1, -1)
+    result = {}
+    for d in decisions:
+        key = d["round"], d["wave"]
+        if key <= previous or not 1 <= key[1] <= 20:
+            raise ValueError("Repeated or out-of-order decision")
+        previous = key
+        x = d["observation"]
+        if (set(x) != {"pogo", "visible", "front_x", "central_front_x"} or
+                not 0 <= x["pogo"] <= x["visible"] or
+                not 0 <= x["front_x"] <= x["central_front_x"] <= 761):
+            raise ValueError("Invalid model feature")
+        tick, path = predict(model["tree"], x)
+        if tick != d["tick"] or path != d["path"]:
+            raise ValueError("Recorded policy does not match learned tree")
+        if (tick < 0) != (d["due"] is None) or (tick >= 0 and d["due"]-d["observed"] > tick-model["decision"]):
+            raise ValueError("Invalid timing window")
+        result[key] = blank(key)
+        result[key].update(videoMs=round(d["ms"]/5), observed=d["observed"], **x, tick=tick, due=d["due"])
+    return result
+
+
+def bind(row, event, confirmed):
+    a = event["action"]
+    if a["why"] == "predicted impact":
+        if a["kind"] != "fire":
+            raise ValueError("Expected a shot")
+        row["predictedShots"] += 1
+        row["confirmedShots"] += int(confirmed)
+    elif a["why"] == "timing tree":
+        if ((a["kind"], a["type"], a["r"], a["c"]) != ("plant", 2, 2, 6)
+                or any(a[k] != row[k] for k in ("tick", "observed", "due"))
+                or row["due"] is None or not 0 <= event["t"]-row["due"] <= 150):
+            raise ValueError("Action does not follow the model decision")
+        row["attempts"] += 1
+        row["confirmed"] += int(confirmed)
+        if row["firstActionVideoMs"] is None:
+            row["firstActionVideoMs"] = round(event["ms"]/5)
+
+
+def decisions(folder):
+    manifest = json.loads((folder/"run.json").read_text())
+    for name in ("benchmarks/policy-tree.json", "benchmarks/lead.json"):
+        if manifest["sources"][name] != digest(ROOT/name):
+            raise ValueError("Model changed since recording")
+    model = json.loads((ROOT/"benchmarks/policy-tree.json").read_text())
+    rows = infer(model, lines(folder/"decisions.ndjson"))
+    acks = {r["seq"]: r["ok"] for r in lines(folder/"receipts.ndjson")}
+    observations = iter(lines(folder/"observations.ndjson"))
+    state = next(observations, None)
+    for e in lines(folder/"inputs.ndjson"):
+        a = e["action"]
+        if a.get("why") not in ("timing tree", "predicted impact"):
+            continue
+        while state and state["seq"] < e["seq"]:
+            state = next(observations, None)
+        if not state or any(state[k] != e[k] for k in ("seq", "t", "ms", "round", "wave", "sun")):
+            raise ValueError("Missing action observation")
+        if a["kind"] == "fire" and not any(
+            p["r"] == a["r"] and p["c"] == a["c"] and p["type"] == 47 and p["state"] == 37
+            for p in state["plants"]):
+            raise ValueError("Shot without a ready launcher")
+        if a["kind"] == "plant" and state["cards"][a["slot"]]["type"] != 2:
+            raise ValueError("Incorrect card")
+        key = e["round"], e["wave"]
+        # A shot can precede the timing decision, or happen on a short wave
+        # without a decision. These are accounted for separately below.
+        if key not in rows:
+            if a["why"] != "predicted impact":
+                raise ValueError("Missing timing decision")
+            rows[key] = blank(key)
+        bind(rows[key], e, e["sent"] and acks.get(e["seq"], False))
+    return [rows[k] for k in sorted(rows)]
+
+
+def checked(folder):
+    run, _, _ = verify(folder)
+    report = json.loads((folder/"verification.json").read_text())
+    if run["result"] != "goal" or report["updates"] or any(report[k] != v for k, v in run.items()):
+        raise ValueError("Expected a completed frozen-policy match")
+    if json.loads((folder/"run.json").read_text())["sources"] != run["sources"]:
+        raise ValueError("Source manifest changed")
+    for f in ("decisions.ndjson", "inputs.ndjson", "receipts.ndjson", "observations.ndjson",
+              "summary.json", "events.ndjson", "frames.csv"):
+        if digest(folder/f) != report["sha256"][f]:
+            raise ValueError("Recording changed: "+f)
+    data = decisions(folder)
+    tree = report["timingTree"]
+    if (sum(r["observed"] is not None for r in data) != tree["proposals"]
+            or sum(r["attempts"] for r in data) != tree["actions"]
+            or sum(r["confirmed"] for r in data) != tree["confirmed"]
+            or sum(r["confirmedShots"] for r in data) != report["confirmed"].get("fire", 0)):
+        raise ValueError("Model evidence disagrees with footage receipts")
+    return data
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args()
+    result = checked(args.folder)
+    if args.out:
+        with args.out.open("x", newline="", encoding="utf-8") as f:
+            write_csv(result, f)
+    print("Recomputed tree paths:", sum(r["observed"] is not None for r in result))
+    print("Confirmed timed actions:", sum(r["confirmed"] for r in result))
+    print("Confirmed prediction-based shots:", sum(r["confirmedShots"] for r in result))

@@ -8,6 +8,35 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"scripts"))
 import footage
 import review
+import evidence
+
+
+class PolicyEvidence(unittest.TestCase):
+    def setUp(self):
+        self.model = dict(decision=900, tree=dict(feature="visible", cut=2,
+                          left=dict(tick=1050), right=dict(tick=1300)))
+        self.row = dict(round=2,wave=16,ms=9000,observed=1500,due=1900,tick=1300,
+                        path=[["visible",3,">",2]],
+                        observation=dict(visible=3,central_front_x=740,front_x=704,pogo=0))
+
+    def test_tree_is_recomputed_and_actions_are_linked(self):
+        dest = evidence.infer(self.model,[self.row])[2,16]
+        self.assertEqual((dest["round"],dest["videoMs"]),(3,1800))
+        action = dict(kind="plant",type=2,r=2,c=6,why="timing tree",tick=1300,observed=1500,due=1900)
+        event = dict(action=action,ms=14000,t=1950)
+        evidence.bind(dest,event,True)
+        self.assertEqual((dest["attempts"],dest["confirmed"],dest["firstActionVideoMs"]),(1,1,2800))
+        evidence.bind(dest,dict(action=dict(kind="fire",why="predicted impact")),False)
+        self.assertEqual((dest["predictedShots"],dest["confirmedShots"]),(1,0))
+        with self.assertRaisesRegex(ValueError,"model decision"):
+            evidence.bind(dest,event | {"t":2051},True)
+
+    def test_inconsistent_or_repeated_decision(self):
+        for key,value in (("tick",1050),("path",[]),("due",2200)):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                evidence.infer(self.model,[self.row | {key:value}])
+        with self.assertRaisesRegex(ValueError,"Repeated"):
+            evidence.infer(self.model,[self.row,self.row])
 
 
 class Timeline(unittest.TestCase):

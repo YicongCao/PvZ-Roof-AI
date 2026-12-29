@@ -23,12 +23,22 @@ const ten={
   armor:[3,4,2].flatMap(c=>order.map(r=>[r,c])),
   melon:3,utility:4,butter:5,expand:[3,4,5,6]
 }
+// Cover the leftmost tile in all five lanes with the same four
+// umbrellas. Two guns extend one column closer to thrown imps.
+const guarded={
+  ...ten,
+  launchers:ten.launchers.map(([r,c])=>[r,c===0&&r%2?1:c]),
+  protectedCells:[[1,0],[3,0],[1,4],[3,4]],
+  armor:ten.armor.map(([r,c])=>[r,c===2&&r%2?0:c])
+}
 export function formation(name='classic') {
   if(name==='classic')return classic
   if(name==='rear')return rear
   if(name==='ten')return ten
+  if(name==='guarded')return guarded
   throw Error('Unknown roof formation')
 }
+export const isTen=m=>formation(m.formation).launchers.length===10
 const danger=new Set([7,12,15,18,21,22,23,32])
 const key=a=>[a.kind,a.r,a.c,a.type].join('/')
 const shovel=p=>({kind:'shovel',r:p.r,c:p.c,key:p.key,why:'rebuild'})
@@ -81,7 +91,7 @@ export function chooseDeck(round,m) {
   if(count(44)+count(39)<5)deck.push(39)
   if(count(44)<5)deck.push(44)
   if(count(37)<4)deck.push(37)
-  if((round>1||m.formation==='ten')&&count(41)<plan.income.length) {
+  if((round>1||isTen(m))&&count(41)<plan.income.length) {
     if(count(1)+count(41)<plan.income.length)deck.splice(5,0,1)
     else deck.push(1)
     deck.push(41)
@@ -105,7 +115,7 @@ function flagInRange(side,followUp=false) {
 // A pogo can cross the entire battery while the next wave is still
 // outside. Reserve a direct interception for this one close-range case.
 export function interceptPogo(s,m,b) {
-  if(m.formation!=='ten'||!m.pogo)return
+  if(!isTen(m)||!m.pogo)return
   const threats=s.enemies.filter(e=>e.type===18&&e.object&&e.x<=490&&e.x>0&&!e.frozen)
     .sort((a,b)=>a.x-b.x)
   for(const e of threats) {
@@ -141,7 +151,7 @@ function savingShot(s,m,row) {
 }
 
 export function pairedShot(s,m,b) {
-  if(m.formation!=='ten'||s.wave===0||m.covered.size===2)return
+  if(!isTen(m)||s.wave===0||m.covered.size===2)return
   const count=b.count(47)
   if(count<8)return
   // With ten guns a pair can be sustained about every 700 ticks. The first
@@ -168,7 +178,7 @@ export function pairedShot(s,m,b) {
       b.cells[e.r][5].plant?.type===47&&b.cells[e.r][5].plant.c===5&&
       (e.phase!==11||b.cells[e.r][7].pot))
     const x=Math.min(vault?668:764,limit,projected)
-    const gun=ready.find(p=>p.c===(r===1?0:5))??ready[0]
+    const gun=ready.find(p=>r===1?p.c<2:p.c===5)??ready[0]
     return {kind:'fire',r:gun.r,c:gun.c,x,y:110+85*r,target:r,why:'predicted impact',pair:true,limit,vault}
   }
 }
@@ -177,7 +187,7 @@ function artillery(s,m,foes) {
   const battery=s.plants.filter(p=>p.type===47)
   // Keep the following pair charged. Extra shots are useful on delayed
   // waves and during the last cleanup before selecting a fresh deck.
-  if(m.formation==='ten' && battery.length>=8 && s.t-m.since<(s.wave===20?530:920))return
+  if(isTen(m) && battery.length>=8 && s.t-m.since<(s.wave===20?530:920))return
   const available=battery.filter(p=>p.state===37 && !(m.failed[key({...p,kind:'fire',type:undefined})]>s.t))
   if(!available.length||!foes.length)return
   const since=s.t-m.since
@@ -186,7 +196,7 @@ function artillery(s,m,foes) {
   for(const r of [1,3]) {
     const side=foes.filter(e=>Math.abs(e.r-r)<=1 && e.x>=410 && e.type!==24)
     if(!side.length||m.air.some(a=>a.r===r))continue
-    if(m.formation==='ten'&&battery.length>=8) {
+    if(isTen(m)&&battery.length>=8) {
       if(savingShot(s,m,r)||s.wave%10===0&&!flagInRange(side,true))continue
     }
     const big=side.filter(e=>e.type===23||e.type===32)
@@ -229,13 +239,13 @@ export function frost(s,m,b) {
   if(!s.warning||m.warnStart==null||!s.cards.some(c=>c.type===35))return
   // The mid-round flag does not start the roof's final sky drop.
   // Do not delay incoming groups outside the damage boundary there.
-  if(m.formation==='ten'&&s.wave===9&&b.count(47)>=8)return
+  if(isTen(m)&&s.wave===9&&b.count(47)>=8)return
   const age=s.t-m.warnStart
   const frozen=s.plants.find(p=>p.type===14&&p.asleep)
   if(frozen&&age>=494&&s.t-(m.recent[35]??-500)>320)
     return b.place(35,frozen.r,frozen.c,'wake before flag')
   if(frozen||s.sun<150||b.slot(14)===undefined||s.wave!==19&&s.sun<400)return
-  const reserve=m.formation==='ten'?7:6
+  const reserve=isTen(m)?7:6
   for(const c of [reserve,6,7,5,8,4])for(const r of order) {
     const v=b.cells[r][c]
     if(v.pot&&!v.plant&&!(m.failed[key({kind:'plant',type:14,r,c})]>s.t))
@@ -269,7 +279,7 @@ export function airDefense(s,m,b) {
 const biteColumn=e=>Math.floor((Math.floor(e.x)+50-40)/80)
 
 export function repairBite(s,m,b) {
-  if(m.formation!=='ten'||b.slot(30)===undefined)return
+  if(!isTen(m)||b.slot(30)===undefined)return
   for(const e of s.enemies) {
     if(e.type!==24||!e.eat)continue
     const c=biteColumn(e)
@@ -338,7 +348,7 @@ export function sustain(s,m,b) {
     const r=z.r
     // A lone imp chewing a healthy pumpkin can wait for melon splash.
     // Keep lane-clearing cards ready for unprotected artillery and vehicles.
-    if(m.formation==='ten'&&z.type===24&&z.eat) {
+    if(isTen(m)&&z.type===24&&z.eat) {
       const c=biteColumn(z)
       if(cells[r][c]?.shell?.hp>2200&&cells[r][melon].plant?.type===44&&
         land.filter(e=>e.type===24&&e.r===r&&e.eat).length===1)continue
@@ -400,6 +410,7 @@ export function sustain(s,m,b) {
   for(const [r,c] of protectedCells) {
     const v=cells[r][c]
     if(v.plant?.type===37||slot(37)===undefined||!cells[r][melon].plant)continue
+    if(c===0&&v.plant?.type===1&&count(1)+2*count(41)<10)continue
     if(land.some(z=>z.r===r && z.x<410))continue
     if(c===utility&&(cells[r][melon].plant?.type!==44||count(47)<1))continue
     const a=v.plant?canShovel(v.plant)&&shovel(v.plant):grow(37,r,c,'protect from above')
@@ -430,13 +441,13 @@ export function sustain(s,m,b) {
     if(a)return a
   }
   if(count(44)+count(39)<5 && s.cards.some(k=>k.type===39) && s.sun<300)return
-  const queued=m.formation==='ten'&&launchers.filter(([r,c])=>
+  const queued=isTen(m)&&launchers.filter(([r,c])=>
     cells[r][c].plant?.type===34&&cells[r][c+1].plant?.type===34).length
-  const backReady=s.plants.filter(p=>p.type===47&&p.c===0).length
+  const backReady=s.plants.filter(p=>p.type===47&&p.c<2).length
   for(const [r,c] of launchers) {
     // Exposed cannons cannot wear a pumpkin. Wait for covering fire
     // from the back before upgrading the forward kernels.
-    if(m.formation==='ten'&&c===5&&backReady<3)continue
+    if(isTen(m)&&c===5&&backReady<3)continue
     const parts=[cells[r][c],cells[r][c+1]]
     if(parts.some(v=>v.plant?.type===47))continue
     if(parts.every(v=>v.plant?.type===34)) {
@@ -448,7 +459,7 @@ export function sustain(s,m,b) {
     }
     // Retain income until the prepared kernels can actually be upgraded.
     if(queued>=2&&s.sun<750+50*count(47))continue
-    if(m.formation==='ten') {
+    if(isTen(m)) {
       const removable=parts.filter(v=>v.plant?.type===1).length
       if(removable&&count(1)+2*count(41)-removable<9)continue
     } else if(c===0&&count(41)<4&&count(1)+2*count(41)<10)continue
@@ -463,10 +474,10 @@ export function sustain(s,m,b) {
     const a=shield()
     if(a)return a
   }
-  const reserve=m.formation==='ten'?7:6
+  const reserve=isTen(m)?7:6
   // Pots in front of lanes one and five give pogo zombies an early
   // opportunity to jump above a blast aimed at the neighboring lane.
-  if(s.sun>125)for(const r of m.formation==='ten'?[2,1,3]:order) {
+  if(s.sun>125)for(const r of isTen(m)?[2,1,3]:order) {
     if(cells[r][reserve].pot||land.some(e=>e.r===r&&e.x<650))continue
     const a=place(33,r,reserve,'reserve tile')
     if(valid(a))return a

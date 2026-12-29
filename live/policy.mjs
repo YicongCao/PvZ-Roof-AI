@@ -1,4 +1,4 @@
-import {before,chooseDeck,sustain,frost,formation,airDefense,pairedShot,interceptPogo} from './tactics.mjs'
+import {before,chooseDeck,sustain,frost,formation,airDefense,pairedShot,interceptPogo,isTen} from './tactics.mjs'
 export {onResult} from './tactics.mjs'
 import {consider,timeCherry} from './timing.mjs'
 export const first=[1,33,32,34,39,44,17,4,2,41]
@@ -81,8 +81,8 @@ export function opening(s,m={}) {
     if(a)return a
   }
   if(start>=9&&s.wave>=5) {
-    const line=m.formation==='ten'?4:0
-    for(const r of m.formation==='ten'?[2,0,4]:[1,3]) {
+    const line=isTen(m)?4:0
+    for(const r of isTen(m)?[2,0,4]:[1,3]) {
       const v=cells[r][line]
       if(v.plant?.type===1&&slot(41)!==undefined)return place(41,r,line,'double income')
       if(line===4&&v.pot&&!v.plant&&s.sun>=125&&slot(1)!==undefined)return place(1,r,line,'income')
@@ -122,7 +122,7 @@ export function decide(s,m={}) {
   // Preserve instant answers while repairing the ten-cannon formation.
   // Starting a new income plant, defending a lane and replacing a bitten
   // shell may still use the reserve.
-  if(a?.kind==='plant'&&m.formation==='ten'&&s.round>0&&s.wave>0&&
+  if(a?.kind==='plant'&&isTen(m)&&s.round>0&&s.wave>0&&
     ['upgrade pair','build pair','protect from above','double income','slow',
       'reserve tile','protect core'].includes(a.why)) {
     const reserve=s.wave===19?225:s.round===1?75:150
@@ -138,7 +138,7 @@ export function planted(s,a,sent) {
     s.plants.some(p=>p.type===a.type&&p.r===a.r&&p.c===a.c))
 }
 
-export const version='roof-v1.15'
+export const version='roof-v1.16'
 export function deckFor(round,m={}) {
   return round ? chooseDeck(round,m) : first
 }

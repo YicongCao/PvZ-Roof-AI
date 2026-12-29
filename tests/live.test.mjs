@@ -61,9 +61,9 @@ test('an intact economy can defend the second roof finale and replenish guns',()
 
 test('each formation can fill its footprint without overlapping cells',()=>{
   assert.throws(()=>formation('invalid'),/Unknown/)
-  for(const name of ['classic','rear','ten']) {
+  for(const name of ['classic','rear','ten','guarded']) {
     const plan=formation(name)
-    const front={classic:4,rear:2,ten:5}[name]
+    const front={classic:4,rear:2,ten:5,guarded:5}[name]
     assert.equal(plan.launchers.filter(x=>x[1]===front).length,5)
     const s=initial(4), m={formation:name}
     s.sun=9990
@@ -92,11 +92,15 @@ test('each formation can fill its footprint without overlapping cells',()=>{
       s.t+=100
     }
     const b=board(s)
-    assert.deepEqual([47,44,41,37,30].map(b.count),name==='ten'?[10,5,6,4,15]:[8,5,5,4,14])
+    assert.deepEqual([47,44,41,37,30].map(b.count),front===5?[10,5,6,4,15]:[8,5,5,4,14])
     for(const [r,c] of plan.launchers)assert.equal(b.cells[r][c].plant.type,47)
     for(const r of b.cells) {
       assert.equal(r[plan.melon].plant.type,44)
-      assert.ok(r.slice(0,name==='ten'?7:6).every(x=>x.plant))
+      assert.ok(r.slice(0,front===5?7:6).every(x=>x.plant))
+      if(name==='guarded') {
+        assert.ok(s.plants.some(p=>p.type===37&&p.c<=1&&Math.abs(p.r-r[0].r)<2))
+        assert.ok(r[0].plant.type===37||r[0].plant.type===47)
+      }
     }
   }
 })

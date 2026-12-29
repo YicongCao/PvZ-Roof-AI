@@ -143,6 +143,8 @@ v1.10 增加了近距离拦截。十炮初版的一局第 9 轮第 19 波，跳�
 
 第 20 局第 17 轮，3 个撑杆僵尸翻过第 8 列花盆，从约 680 跳至 530，随后在 510 附近啃食第 4 路前排炮。第二次配对瞄准该区时，横坐标为 732。v1.15 在前排炮受威胁时把这一发的横坐标上限调为 668，考虑了[撑杆跳跃结束时的 150 像素位移](https://github.com/wszqkzqk/PvZ-Portable/blob/2493154028b8542a58bc2caed14fda83b1b7c57e/src/Lawn/Zombie.cpp#L1767-L1771)。发射前的目标、花盆、炮位和冻结状态随记录保存，Python 独立复算时检查相同条件。
 
+v1.16 增加 `guarded` 布局。投篮车会[瞄准本路最左一株](https://github.com/wszqkzqk/PvZ-Portable/blob/2493154028b8542a58bc2caed14fda83b1b7c57e/src/Lawn/Zombie.cpp#L1551-L1572)。第 2、4 路的后排炮向前移动一列，把这两路的保护伞放在最左端，使五路第 1 列均在[保护范围](https://github.com/wszqkzqk/PvZ-Portable/blob/2493154028b8542a58bc2caed14fda83b1b7c57e/src/Lawn/Board.cpp#L9187-L9199)内。代价是两门炮更接近被抛出的小鬼，第 1、3、5 路第 3 列的收入植物失去伞的保护。单元测试检查了阵型占格和五路保护范围。
+
 ## 04　先校准环境
 
 下表把目标定为 Garden Hub 固定版本配套的 [PvZ-Portable `2493154`](https://github.com/wszqkzqk/PvZ-Portable/tree/2493154028b8542a58bc2caed14fda83b1b7c57e)。社区引擎与官方客户端的证据分别记录。所有校准都用独立场景和成对日志复测。

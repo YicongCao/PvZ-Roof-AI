@@ -1,4 +1,4 @@
-import {before,chooseDeck,sustain,frost} from './tactics.mjs'
+import {before,chooseDeck,sustain,frost,formation} from './tactics.mjs'
 export {onResult} from './tactics.mjs'
 import {consider,timeCherry} from './timing.mjs'
 export const first=[1,33,32,34,39,44,17,4,2,41]
@@ -33,8 +33,9 @@ export function pickup(s) {
   const item=s.items.find(it=>it.type>=4&&it.x>10&&it.x<791&&it.y>90&&it.y<591)
   if(item)return {kind:'collect',x:item.x,y:item.y,type:item.type,key:item.key}
 }
-export function opening(s) {
+export function opening(s,m={}) {
   const {cells,slot,place,grow,count}=board(s)
+  const {expand,melon,butter}=formation(m.formation)
   const foes=s.enemies.filter(e=>e.type!==20).sort((a,b)=>a.x-b.x)
   const lanes=rows.map(r=>{
     const mobs=foes.filter(e=>e.r===r)
@@ -83,7 +84,7 @@ export function opening(s) {
     for(const r of [1,3])if(cells[r][0].plant?.type===1)return place(41,r,0,'double income')
   }
   if(start>=5&&slot(33)!==undefined&&s.sun>=75) {
-    for(const c of [3,4,5,6].slice(0,s.wave<6?1:s.wave<10?2:4))for(const {r} of lanes)
+    for(const c of expand.slice(0,s.wave<6?1:s.wave<10?2:4))for(const {r} of lanes)
       if(!cells[r][c].pot&&lanes.find(l=>l.r===r).x>c*80+150)
         return place(33,r,c,'expand')
   }
@@ -94,14 +95,14 @@ export function opening(s) {
       if(c!==-1&&slot(44)!==undefined)return place(44,r,c,'slow')
     }
     for(const r of ordered) {
-      if(cells[r][3].plant)continue
-      const a=s.sun>=300 && grow(39,r,3,'splash')
+      if(cells[r][melon].plant)continue
+      const a=s.sun>=300 && grow(39,r,melon,'splash')
       if(a)return a
     }
   }
   if(start>=7)for(const {r,x,mobs,strength} of lanes) {
     if(x>500||strength>2||!mobs.length)continue
-    if(!cells[r][4].plant&&cells[r][4].pot&&slot(34)!==undefined)return place(34,r,4,'butter')
+    if(!cells[r][butter].plant&&cells[r][butter].pot&&slot(34)!==undefined)return place(34,r,butter,'butter')
   }
 }
 export function decide(s,m={}) {
@@ -111,10 +112,10 @@ export function decide(s,m={}) {
   consider(s,m)
   if(s.cursor!==0)return {kind:'clear'}
   const b=board(s)
-  return frost(s,m,b)||pickup(s)||timeCherry(s,m,b)||(s.round===0?opening(s):sustain(s,m,b))
+  return frost(s,m,b)||pickup(s)||timeCherry(s,m,b)||(s.round===0?opening(s,m):sustain(s,m,b))
 }
 
-export const version='roof-v1.1'
+export const version='roof-v1.2'
 export function deckFor(round,m={}) {
   return round ? chooseDeck(round,m) : first
 }

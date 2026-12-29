@@ -2,9 +2,23 @@
 // It never calls the game's editor. The caller executes at most one intent per observation.
 import {aim,track} from './lead.mjs'
 const order=[1,3,2,0,4]
-const launchers=[[1,4],[3,4],[2,4],[0,4],[4,4],[2,0],[0,0],[4,0]]
-const protectedCells=[[1,1],[3,1],[1,2],[3,2]]
-const income=[[1,0],[3,0],[2,2],[0,2],[4,2]]
+// Both formations use 30 tiles. The rear layout trades more exposed income
+// for moving the five forward guns out of the observed imp landing zone.
+function layout(cob,melon,utility) {
+  const launchers=[...order.map(r=>[r,cob]),[2,0],[0,0],[4,0]]
+  const protectedCells=[[1,1],[3,1],[1,utility],[3,utility]]
+  const income=[[1,0],[3,0],[2,utility],[0,utility],[4,utility]]
+  const core=[...protectedCells,...income], ice=order.map(r=>[r,melon])
+  const armor=cob===2 ? [...ice,...core] : [...core,...ice]
+  return {launchers,protectedCells,income,armor,melon,utility,
+    butter:cob===2 ? 3 : 4,expand:cob===2 ? [4,3,5,6] : [3,4,5,6]}
+}
+const classic=layout(4,3,2),rear=layout(2,4,5)
+export function formation(name='classic') {
+  if(name==='classic')return classic
+  if(name==='rear')return rear
+  throw Error('Unknown roof formation')
+}
 const danger=new Set([7,12,15,18,21,22,23,32])
 const key=a=>[a.kind,a.r,a.c,a.type].join('/')
 const shovel=p=>({kind:'shovel',r:p.r,c:p.c,key:p.key,why:'rebuild'})
@@ -118,6 +132,7 @@ export function frost(s,m,b) {
 
 export function sustain(s,m,b) {
   const {cells,slot,place,grow,count}=b
+  const {launchers,protectedCells,income,armor,melon,utility}=formation(m.formation)
   const valid=a=>a && !(m.failed[key(a)]>s.t)
   const canShovel=p=>p && ![2,4,17,20,27,33,47].includes(p.type)&&valid(shovel(p))
   const front=s.enemies.filter(e=>e.type!==20).sort((a,b)=>a.x-b.x)
@@ -223,22 +238,22 @@ export function sustain(s,m,b) {
     if(valid(a))return a
   }
   for(const r of order) {
-    const v=cells[r][3]
-    const a=v.plant?.type===39?place(44,r,3,'slow'):!v.plant?grow(39,r,3,'restore splash'):undefined
+    const v=cells[r][melon]
+    const a=v.plant?.type===39?place(44,r,melon,'slow'):!v.plant?grow(39,r,melon,'restore splash'):undefined
     if(valid(a))return a
   }
   for(const [r,c] of protectedCells) {
     const v=cells[r][c]
-    if(v.plant?.type===37||slot(37)===undefined||!cells[r][3].plant)continue
+    if(v.plant?.type===37||slot(37)===undefined||!cells[r][melon].plant)continue
     if(land.some(z=>z.r===r && z.x<410))continue
-    if(c===2&&(cells[r][3].plant?.type!==44||count(47)<1))continue
+    if(c===utility&&(cells[r][melon].plant?.type!==44||count(47)<1))continue
     const a=v.plant?canShovel(v.plant)&&shovel(v.plant):grow(37,r,c,'protect from above')
     if(valid(a))return a
   }
   for(const [r,c] of income) {
     const v=cells[r][c]
     if(v.plant?.type===41)continue
-    if(c===2&&!cells[r][3].plant)continue
+    if(c===utility&&!cells[r][melon].plant)continue
     if(v.plant?.type===1) {
       const a=place(41,r,c,'double income')
       if(valid(a))return a
@@ -247,7 +262,6 @@ export function sustain(s,m,b) {
       if(valid(a))return a
     }
   }
-  const armor=[...protectedCells,...income,...order.map(r=>[r,3])]
   const shield=()=>{
     for(const [r,c] of armor) {
       const v=cells[r][c]

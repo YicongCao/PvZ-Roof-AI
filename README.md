@@ -45,5 +45,6 @@ python3 scripts/footage.py runs/guest/guest-50
 
 - `live/browser.mjs` 限定站点和资源版本，阻止音乐数据下载，并提供必要的本地静音占位。若上游更换部署，需要先核对接口和资源分块。项目不分发游戏、录屏、个人存档或素材。
 - `live/policy.mjs` 与 `live/tactics.mjs` 负责开局、收入、防守、换卡。`live/timing.mjs` 使用模拟器决策树，`live/lead.mjs` 使用实机观测预测炮击提前量。尚未训练端到端神经网络。
+- 默认阵型为 `classic`。使用 `FORMATION=rear GOAL=50 caffeinate -i node live/run.mjs rear-50` 可独立试验把前排炮后移两列的方案。两种布局都从同样的空花盆开局，阵型在开局后固定。新局的敌人组合会变化。
 - `scripts/footage.py` 先核对是否为连续一局，再生成 5 倍速无声 MP4。只检查日志时可加 `--check`。成功标准是 `summary.json` 中 `result=goal` 且 `highest=50`，并通过计旗、波次与影片核验。
 - `python3 scripts/review.py runs/guest/guest-50` 可随时列出已完成旗数与对应阵型。要将另一份**已核验的完整轮次**作为默认录像，运行 `python3 scripts/showcase.py runs/guest/guest-50` 后重新 `make build report`。此步骤会更新 `benchmarks/wasm.json` 和 `benchmarks/wasm-flags.csv`，并在本机 `Videos/` 复制一份对应成片。不会覆盖同名不同内容的影片。

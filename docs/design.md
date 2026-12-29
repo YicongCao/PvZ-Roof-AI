@@ -90,6 +90,17 @@ v0.7 从实战日志学习炮弹飞行期间的横向位移。估算时间取 38
 
 这是位置预测误差。只有在前后两次都可观察到的目标才进入样本，个体可能有多个观测。不能由此推断真实击杀率或 50 旗成功率。分组样本保存在 `benchmarks/lead-samples.csv`。复训会重算误差与 `benchmarks/lead.json`，可直接与已存结果比较。
 
+### 小鬼落点和炮位
+
+对固定 v1.0 的两局各取前 7 轮，以轮次和对象编号去重。记录到 19 个小鬼的首次进食位置。按 [攻击矩形](https://github.com/wszqkzqk/PvZ-Portable/blob/2493154028b8542a58bc2caed14fda83b1b7c57e/src/Lawn/Zombie.cpp#L202)、[目标判断](https://github.com/wszqkzqk/PvZ-Portable/blob/2493154028b8542a58bc2caed14fda83b1b7c57e/src/Lawn/Zombie.cpp#L6426-L6444) 和 [炮身宽度](https://github.com/wszqkzqk/PvZ-Portable/blob/2493154028b8542a58bc2caed14fda83b1b7c57e/src/Lawn/Plant.cpp#L5137-L5158)，估计攻击框左沿为 `int(impX) + 50`，20 像素宽的攻击框需与炮身重叠至少 20 像素。原始记录见 `benchmarks/imp-positions.csv`。
+
+| 炮位（从左数） | 攻击框左沿落在此区间时会重叠 | 位置重叠次数 |
+| --- | --- | --- |
+| 第 5、6 列 | 360 至 480 像素 | 16 / 19 |
+| 第 3、4 列 | 200 至 320 像素 | 0 / 19 |
+
+后置阵将 5 门炮向左移两列，冰西瓜放在第 5 列，部分收入植物和保护伞移至第 6 列。这会让收入更易受损。表格固定小鬼的位置作几何比较，无法推断另一套布局下的实际路径、伤害或胜率。两套阵都通过自动规划的无重叠检查，需要在独立游客局中比较维修、阳光和最终旗数。
+
 ## 04　先校准环境
 
 下表把目标定为 Garden Hub 固定版本配套的 [PvZ-Portable `2493154`](https://github.com/wszqkzqk/PvZ-Portable/tree/2493154028b8542a58bc2caed14fda83b1b7c57e)。社区引擎与官方客户端的证据分别记录。所有校准都用独立场景和成对日志复测。

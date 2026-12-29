@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {decide,deckFor,price,board,onResult} from '../live/policy.mjs'
 import {consider,predict,timeCherry} from '../live/timing.mjs'
-import {before,frost,sustain} from '../live/tactics.mjs'
+import {before,frost,sustain,formation} from '../live/tactics.mjs'
 import {observe} from '../live/observe.mjs'
 import {track,project,aim} from '../live/lead.mjs'
 import {sampling} from '../live/sampling.mjs'
@@ -57,6 +57,47 @@ test('an intact economy can defend the second roof finale and replenish guns',()
   assert.ok([14,35,17,20,34,47,37].every(k=>deck.includes(k)))
   for(const type of [37,41,47])lastBoard.push(...Array.from({length:8},()=>({type})))
   assert.ok([34,47].every(k=>deckFor(5,{lastBoard}).includes(k)))
+})
+
+test('both formation plans can fill six columns with no overlap',()=>{
+  assert.throws(()=>formation('invalid'),/Unknown/)
+  for(const name of ['classic','rear']) {
+    const plan=formation(name)
+    assert.deepEqual(plan.launchers.slice(0,5).map(x=>x[1]),Array(5).fill(name==='rear'?2:4))
+    const s=initial(4), m={formation:name}
+    s.sun=9990
+    s.cards=[33,1,41,37,30,39,44,34,47,2].map((type,slot)=>({type,slot,active:true}))
+    // Unlimited cooldowns here exercise geometry only. Real costs and
+    // availability are always checked against the observed cards.
+    for(let step=0;step<125;step++) {
+      before(s,m)
+      const a=sustain(s,m,board(s))
+      if(!a)break
+      assert.equal(a.kind,'plant')
+      const cell=board(s).cells[a.r][a.c]
+      if(a.type===33)assert.ok(!cell.pot)
+      else if(a.type===30)assert.ok(cell.plant&&!cell.shell&&cell.plant.type!==47)
+      else {
+        assert.ok(cell.pot)
+        if(a.type>=40) {
+          const from={41:1,44:39,47:34}[a.type]
+          assert.equal(cell.plant?.type,from)
+          if(a.type===47)assert.equal(board(s).cells[a.r][a.c+1].plant?.type,34)
+          s.plants=s.plants.filter(p=>!(p.r===a.r&&p.type===from&&
+            (p.c===a.c||a.type===47&&p.c===a.c+1)))
+        } else assert.ok(!cell.plant)
+      }
+      s.plants.push({type:a.type,r:a.r,c:a.c,hp:4000,key:100+step})
+      s.t+=100
+    }
+    const b=board(s)
+    assert.deepEqual([47,44,41,37,30].map(b.count),[8,5,5,4,14])
+    for(const [r,c] of plan.launchers)assert.equal(b.cells[r][c].plant.type,47)
+    for(const r of b.cells) {
+      assert.equal(r[plan.melon].plant.type,44)
+      assert.ok(r.slice(0,6).every(x=>x.plant))
+    }
+  }
 })
 
 test('separate base layer, escalating prices and launcher occupancy',()=>{

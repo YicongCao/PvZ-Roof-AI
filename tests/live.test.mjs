@@ -7,6 +7,7 @@ import {consider,predict,timeCherry} from '../live/timing.mjs'
 import {before,frost,sustain} from '../live/tactics.mjs'
 import {observe} from '../live/observe.mjs'
 import {track,project,aim} from '../live/lead.mjs'
+import {sampling} from '../live/sampling.mjs'
 
 function initial(round=0) {
   const plants=[]
@@ -159,6 +160,8 @@ test('observation stays within a disposable roof guest board',()=>{
     assert.equal(saves,0)
     fields[1]=3
     assert.throws(observe,/guest/)
+    globalThis.location={search:'?guest=1&preset=full_unlock'}
+    assert.equal(observe(true).scene,3)
     fields[0]=13
     assert.equal(observe().mode,13)
     assert.equal(saves,0)
@@ -170,6 +173,18 @@ test('observation stays within a disposable roof guest board',()=>{
     delete globalThis.window
     delete globalThis.location
   }
+})
+
+test('heavy reads stop at flag spawns but never hide the counter',()=>{
+  const m={}
+  for(const wave of [9,19]) {
+    assert.equal(sampling(m,{round:1,wave,t:300,warning:true},20),false)
+    assert.equal(sampling(m,{round:1,wave,t:800,warning:true},5670),false)
+    assert.equal(sampling(m,{round:1,wave,t:866,warning:true},6500),true)
+    assert.equal(sampling(m,{round:1,wave:wave+1},8500),true)
+    assert.equal(sampling(m,{round:1,wave:wave+1},10200),false)
+  }
+  assert.equal(sampling(m,{round:2,wave:0},12000),false)
 })
 
 test('lead uses same-round visible tracks and is robust to unknown types',()=>{
@@ -204,7 +219,7 @@ test('a leak in a lane without a mower takes priority over building',()=>{
 })
 
 test('no editor calls, cloud writes or restored sessions in the player',()=>{
-  for (const file of ['run','observe','input','policy','tactics','timing','lead','browser']) {
+  for (const file of ['run','observe','input','policy','tactics','timing','lead','browser','sampling']) {
     const src=readFileSync('live/'+file+'.mjs','utf8')
     assert.doesNotMatch(src,/_gardenChange|_gardenEditor|_gardenSandbox|FS\.writeFile|_pvzCloudModeEnable/)
   }

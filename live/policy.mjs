@@ -114,7 +114,7 @@ export function decide(s,m={}) {
   return frost(s,m,b)||pickup(s)||timeCherry(s,m,b)||(s.round===0?opening(s):sustain(s,m,b))
 }
 
-export const version='roof-v0.8.1'
+export const version='roof-v0.9'
 export function deckFor(round,m={}) {
   return round ? chooseDeck(round,m) : first
 }

@@ -1,13 +1,14 @@
 // Read the public PvZ-Portable SAVE4 interchange format from our own ephemeral
 // guest board. No load, memory inspection, account access or state mutation.
 // Emit only current on-board objects, never the precomputed enemy list.
-export function observe() {
+export function observe(progressOnly=false) {
   const m=window.Module
   if (!m?._pvzAdapterGetState) return null
   const read=m._pvzAdapterGetState
   const s={mode:read(0),scene:read(1),board:read(2),round:read(4),wave:read(5),flags:read(6),fade:read(7)}
   if(s.mode!==15 || !s.board || s.scene!==3 || s.fade>0 || read(8)!==1) return s
   if(location.search!=='?guest=1&preset=full_unlock') throw Error('Expected a clean guest session')
+  if(progressOnly)return s
   const start=performance.now()
   if(m._pvzAdapterSaveNow(0)!==1) return s
   const a=m.FS.readFile('/saves/userdata/game1_15.v4')

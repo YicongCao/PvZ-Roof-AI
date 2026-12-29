@@ -7,6 +7,7 @@ import {launch,state,engine} from './browser.mjs'
 import {enterRoof} from './input.mjs'
 import {observe} from './observe.mjs'
 import {capture} from './capture.mjs'
+import {sampling} from './sampling.mjs'
 import * as policy from './policy.mjs'
 
 const root=fileURLToPath(new URL('..',import.meta.url))
@@ -31,7 +32,7 @@ const log=(kind,details={})=>{
   emit('events',evt)
 }
 const shot=async name=>page.screenshot({path:join(dir,name+'.png'),timeout:6000})
-const sourceFiles=['browser','capture','input','lead','observe','policy','run','tactics','timing'].map(name=>'live/'+name+'.mjs')
+const sourceFiles=['browser','capture','input','lead','observe','policy','run','sampling','tactics','timing'].map(name=>'live/'+name+'.mjs')
 sourceFiles.push('benchmarks/policy-tree.json','benchmarks/lead.json')
 const sources=Object.fromEntries(sourceFiles.map(path=>[path,
   createHash('sha256').update(readFileSync(join(root,path))).digest('hex')]))
@@ -50,10 +51,12 @@ try {
   log('entered',await state(page))
   await shot('start')
   const policyState={}
+  const windowState={}
+  let progressOnly=false
   let nextDeck, lastRound=-1, lastWave, lastStage, clockTick=-1, lastAction=null
   let overrun=0
   while(!stopping) {
-    const s=await page.evaluate(observe)
+    const s=await page.evaluate(observe,progressOnly)
     const ms=film.clock()
     heartbeat=ms
     film.health()
@@ -61,6 +64,11 @@ try {
       log('exit',{scene:s?.scene,mode:s?.mode})
       final=s?.scene===4?'lost':'left'
       break
+    }
+    const quiet=sampling(windowState,s,ms)
+    if(quiet!==progressOnly) {
+      progressOnly=quiet
+      log(quiet?'suspend-snapshots':'resume-snapshots',{round:s.round,wave:s.wave})
     }
     if(s.flags>=0&&s.flags!==highest) {
       if(s.flags!==highest+1)throw Error('Incomplete or non-monotone flag sequence '+highest+' to '+s.flags)

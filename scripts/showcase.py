@@ -1,0 +1,78 @@
+"""Prepare a verified local MP4 and a data-only, portable chapter index."""
+from argparse import ArgumentParser
+from pathlib import Path
+import json
+import os
+import shutil
+import tempfile
+
+from dependencies import ROOT
+from footage import digest, verify, witness
+
+INDEX = ROOT / "benchmarks" / "wasm.json"
+VIDEOS = ROOT / "Videos"
+
+
+def write_index(folder):
+    run, events, flags = verify(folder)
+    if run["result"] != "goal" or run["highest"] % 2:
+        raise ValueError("Select a completed whole-round recording")
+    index = json.loads((folder / "verification.json").read_text())
+    if any(index[key] != value for key, value in run.items()):
+        raise ValueError("Run manifest changed")
+    name = f"roof-{run['highest']:02d}-flags-5x.mp4"
+    for path in ("checkpoints.json", "events.ndjson", "frames.csv", "inputs.ndjson",
+                 "receipts.ndjson", "observations.ndjson", "summary.json", name):
+        if digest(folder / path) != index["sha256"][path]:
+            raise ValueError(f"{path} has changed since encoding")
+    if "decisions.ndjson" in index["sha256"] and (
+            digest(folder / "decisions.ndjson") != index["sha256"]["decisions.ndjson"]):
+        raise ValueError("Decision log changed")
+    data = witness(events)
+    if data != json.loads((folder / "checkpoints.json").read_text()):
+        raise ValueError("Mismatched checkpoint record")
+    if len(flags) != len(index["videoFlagMs"]) or index["waves"] != index["highest"]*10:
+        raise ValueError("Unexpected checkpoint count")
+
+    src = folder / name
+    dest = VIDEOS / name
+    VIDEOS.mkdir(exist_ok=True)
+    if dest.exists():
+        if digest(dest) != index["sha256"][name]:
+            raise FileExistsError("A different recording already uses this name")
+    else:
+        with tempfile.TemporaryDirectory(dir=VIDEOS) as work:
+            temp = Path(work) / name
+            shutil.copyfile(src, temp)
+            if digest(temp) != index["sha256"][name]:
+                raise ValueError("Copy mismatch")
+            os.link(temp, dest)
+    data["film"] = {
+        "name": name, "bytes": dest.stat().st_size, "sha256": index["sha256"][name],
+        "engine": run["engine"], "policy": run["policy"], "updates": index["updates"],
+        "decks": index["decks"], "waves": index["waves"], "issued": index["issued"],
+        "confirmed": index["confirmed"], "timingTree": index["timingTree"], **run["stats"],
+    }
+    INDEX.parent.mkdir(exist_ok=True)
+    INDEX.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False)+"\n")
+    print(dest)
+    print(INDEX)
+
+
+def local_film():
+    if not INDEX.exists():
+        return None
+    info = json.loads(INDEX.read_text())
+    name = f"roof-{info['rows'][-1]['flags']:02d}-flags-5x.mp4"
+    path = VIDEOS / name
+    if (info["film"]["name"] == name and path.is_file() and not path.is_symlink()
+            and path.stat().st_size == info["film"]["bytes"]
+            and digest(path) == info["film"]["sha256"]):
+        return path
+    return None
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    write_index(parser.parse_args().folder.resolve())

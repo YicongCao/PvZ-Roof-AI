@@ -1,0 +1,149 @@
+// Browser regression test for the local analytics page. Never contacts the game.
+import {readFileSync,existsSync} from 'node:fs'
+import {createRequire} from 'node:module'
+import {resolve} from 'node:path'
+import {pathToFileURL} from 'node:url'
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {createInterface} from 'node:readline'
+import assert from 'node:assert/strict'
+import {browserPath} from '../live/browser.mjs'
+
+const {chromium}=createRequire(new URL('../live/package.json',import.meta.url))('playwright-core')
+const localFile=path=>pathToFileURL(resolve(path)).href
+const record=JSON.parse(readFileSync('benchmarks/wasm.json','utf8'))
+const movie=resolve('Videos',record.film.name)
+const last=record.rows.at(-1)
+const browser=await chromium.launch({headless:true,executablePath:browserPath(),args:['--mute-audio']})
+const server=spawn('python3',['-u','scripts/serve.py'],{stdio:['ignore','pipe','pipe']})
+const output=createInterface({input:server.stdout})
+const url=(async()=>{
+  for await(const line of output)if(line.startsWith('Garden Hub  http://127.0.0.1:'))return line.split('  ')[1]
+  throw Error('No server URL')
+})()
+const failures=[]
+server.stderr.on('data',data=>{
+  if(/error|exception/i.test(data.toString()))console.log(data.toString().slice(-250))
+})
+const context=await browser.newContext({viewport:{width:1430,height:920},locale:'zh-CN'})
+await context.route('**/*', route=>{
+  const target=new URL(route.request().url())
+  if(target.protocol==='file:'||target.protocol==='blob:'||target.hostname==='127.0.0.1')return route.continue()
+  failures.push(target.hostname)
+  return route.abort()
+})
+const page=await context.newPage()
+page.setDefaultTimeout(10000)
+page.on('pageerror',error=>failures.push(error.message))
+const by=(name)=>page.getByRole('button',{name,exact:true})
+const time=()=>page.getByLabel('对局时间').inputValue()
+const view=async name=>page.screenshot({path:'.build/check-'+name+'.png'})
+async function resized(width,height=900) {
+  await page.setViewportSize({width,height})
+  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
+  const dims=await page.evaluate(()=>[document.documentElement.scrollWidth,window.innerWidth])
+  assert.ok(dims[0]<=dims[1],width+'px overflow '+dims)
+}
+async function chooseCheckpoint() {
+  await by('下一旗').click()
+  await page.waitForFunction(()=>document.querySelector('.run-actions b')?.textContent?.startsWith('1 /'))
+  await page.locator('.chapters button').last().click()
+  assert.equal(await page.locator('.run-actions b').textContent(),last.flags+' / '+last.flags+' 旗')
+  assert.ok(Math.abs(Number(await page.getByLabel('录像事件时间').inputValue())-last.ms/5000)<.08)
+}
+try {
+  await page.goto(localFile('dist/roof-replay.html'))
+  await by('播放').waitFor()
+  assert.equal(await by('新对照').count(),0)
+  await view('offline')
+  await page.getByLabel('选择对局').selectOption('1')
+  await page.waitForFunction(()=>document.querySelector('input[aria-label="对局时间"]')?.value==='900')
+  await by('下一个事件').click()
+  assert.equal(await time(),'1150')
+  await by('上一帧').click()
+  assert.ok(Number(await time())<1150)
+  await by('下一帧').click()
+  assert.equal(await time(),'1150')
+  await by('播放').click()
+  await page.waitForFunction(()=>Number(document.querySelector('input[aria-label="对局时间"]').value)>1170)
+  await by('暂停').click()
+  await page.getByLabel('突出显示路线').selectOption('3')
+  const download=page.waitForEvent('download')
+  await by('导出').click()
+  const saved=await download
+  assert.equal(saved.suggestedFilename(),'roof-417.json')
+  await page.getByLabel('选择回放或旗数记录').setInputFiles(await saved.path())
+  await page.waitForFunction(()=>document.querySelector('select[aria-label="选择对局"]')?.value==='file')
+  await page.getByLabel('选择回放或旗数记录').setInputFiles({
+    name:'broken.json',mimeType:'application/json',buffer:Buffer.from('{}')})
+  await page.getByRole('alert').waitFor()
+  await by('关闭错误').click()
+  await page.getByLabel('选择回放或旗数记录').setInputFiles('benchmarks/wasm.json')
+  await page.getByRole('heading',{name:'Garden Hub 访客局 · 屋顶'}).waitFor()
+  await by('关闭').click()
+  await by('实机录像').click()
+  await chooseCheckpoint()
+  await page.getByLabel('选择本机录像',{exact:true}).setInputFiles({
+    name:'other.mp4',mimeType:'video/mp4',buffer:Buffer.from('wrong recording')})
+  await page.getByRole('alert').waitFor()
+  await by('关闭').click()
+  for(const width of [320,390,800,1140,1440]){
+    await resized(width)
+    if(width===390)await view('mobile')
+    await by('实机录像').click()
+    assert.ok(await page.locator('dialog').evaluate(d=>d.scrollWidth<=d.clientWidth))
+    await page.keyboard.press('Escape')
+    await by('实机录像').waitFor()
+  }
+  console.log('Offline selection, playback, seek, import, export and responsive widths OK')
+  await page.goto(await url)
+  await by('新对照').click()
+  await page.getByLabel('随机种子').fill('98')
+  await by('运行并回放').click()
+  await page.waitForFunction(()=>document.querySelector('select[aria-label="选择对局"]')?.selectedOptions[0].textContent?.includes('98'))
+  assert.equal(await page.getByLabel('A 组策略').locator('option').count(),4)
+  await by('实机录像').click()
+  if(existsSync(movie)) {
+    await page.locator('video').waitFor()
+    const playable=await page.locator('video').evaluate(v=>v.canPlayType('video/mp4; codecs="avc1.640028"'))
+    if(playable) {
+      await page.waitForFunction(()=>document.querySelector('video')?.readyState>=1)
+      await chooseCheckpoint()
+      await page.waitForFunction(t=>{
+        const v=document.querySelector('video')
+        return v&&!v.seeking&&v.readyState>=2&&Math.abs(v.currentTime-t)<0.1
+      },last.ms/5000)
+      await view('movie')
+      await page.locator('.chapters button').first().click()
+      await page.locator('video').evaluate(v=>v.play())
+      await page.waitForFunction(()=>document.querySelector('video')?.currentTime>0.22)
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(()=>document.querySelector('video')?.paused)
+      console.log('Native H.264 decode, seek to final flag and pause on close OK')
+    } else console.log('H.264 unsupported in this browser; use a Chrome binary to test playback')
+  } else {
+    await by('选择本机录像').waitFor()
+    console.log('No local movie on this checkout; tested chapter-only viewer')
+  }
+  console.log('On-demand native comparison OK')
+  if(existsSync('dist/design.html')) {
+    await page.goto(localFile('dist/design.html'))
+    assert.equal(await page.locator('nav a').count(),await page.locator('article h2').count())
+    await page.locator('nav a').nth(2).click()
+    assert.ok(page.url().endsWith('#s03'))
+    for(const width of [320,390,690,1100])await resized(width)
+    console.log('Design navigation and responsive widths OK')
+  }
+  assert.deepEqual(failures,[])
+} catch(error) {
+  await view('error').catch(()=>{})
+  console.error('Page problems',failures)
+  throw error
+} finally {
+  await browser.close()
+  if(server.exitCode===null) {
+    const close=once(server,'exit')
+    server.kill('SIGINT')
+    await close
+  }
+}

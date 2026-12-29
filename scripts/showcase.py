@@ -4,6 +4,8 @@ from pathlib import Path
 import json
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 
 from dependencies import ROOT
@@ -13,6 +15,15 @@ from review import moves, rows, write_csv
 
 INDEX = ROOT / "benchmarks" / "wasm.json"
 VIDEOS = ROOT / "Videos"
+
+
+def copy_film(src, dest):
+    # A full game can occupy several GiB. APFS clones share disk blocks
+    # until edited, with an independent inode for the viewer's copy.
+    if sys.platform == "darwin":
+        subprocess.run(["/bin/cp", "-c", src.resolve(), dest.resolve()], check=True)
+    else:
+        shutil.copyfile(src, dest)
 
 
 def write_index(folder):
@@ -54,7 +65,7 @@ def write_index(folder):
     else:
         with tempfile.TemporaryDirectory(dir=VIDEOS) as work:
             temp = Path(work) / name
-            shutil.copyfile(src, temp)
+            copy_film(src, temp)
             if digest(temp) != index["sha256"][name]:
                 raise ValueError("Copy mismatch")
             os.link(temp, dest)

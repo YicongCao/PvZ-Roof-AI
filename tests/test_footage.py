@@ -9,10 +9,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"scripts"))
 import footage
 import review
 import evidence
+import showcase
 import trials
 
 
 class TrialIndex(unittest.TestCase):
+    def test_movie_copy_can_be_modified_without_changing_the_record(self):
+        with tempfile.TemporaryDirectory() as work:
+            original = Path(work)/"record.mp4"
+            copy = Path(work)/"copy.mp4"
+            original.write_bytes(b"verify content")
+            showcase.copy_film(original,copy)
+            self.assertEqual(copy.read_bytes(),original.read_bytes())
+            self.assertFalse(copy.samefile(original))
+            copy.write_bytes(b"edited copy")
+            self.assertEqual(original.read_bytes(),b"verify content")
+
     def test_only_matching_source_trees_and_model_sets_are_accepted(self):
         sources = {name:"right" for name in trials.REQUIRED}
         with (patch("trials.history", return_value=["old","right"]),

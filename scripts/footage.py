@@ -3,6 +3,8 @@ import argparse
 import csv
 import hashlib
 import json
+import math
+import re
 import subprocess
 from collections import Counter
 from itertools import pairwise
@@ -161,6 +163,73 @@ def digest(file):
     return h.hexdigest()
 
 
+def pts_error(path, frames, fps):
+    pts = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                                   "-show_entries", "packet=pts_time", "-of", "csv=p=0", path], text=True)
+    # H.264 packets arrive in decode order. Check presentation times, including B-frames.
+    times = sorted(map(float, pts.splitlines()))
+    if len(times) != frames or not all(map(math.isfinite, times)):
+        raise ValueError("Unexpected number of presentation times")
+    error = max(abs(t-i/fps) for i,t in enumerate(times))
+    if error > 0.001:
+        raise ValueError("Unexpected presentation timestamp")
+    return round(error*1000, 6)
+
+
+def similarity(rows, count):
+    values = []
+    for row in rows.splitlines():
+        m = re.match(r"n:(\d+) .* All:(-?[0-9.]+) ", row)
+        if not m or int(m[1]) != len(values)+1 or not -1 <= float(m[2]) <= 1:
+            raise ValueError("Unexpected frame comparison")
+        values.append(float(m[2]))
+    if not values or len(values) != count:
+        raise ValueError("Missing frame comparison")
+    low = min(values)
+    return dict(frames=len(values), mean=round(math.fsum(values)/len(values), 6),
+                minimum=low, worstFrame=values.index(low))
+
+
+def compare_film(folder):
+    """Compare every captured game frame against the corresponding frame above the score strip."""
+    run, _, flags = verify(folder)
+    report = json.loads((folder/"verification.json").read_text())
+    if run["result"]!="goal" or any(report[k]!=v for k,v in run.items()):
+        raise ValueError("Expected a completed recording with a matching verification file")
+    raw, mp4 = folder/"capture.mkv", folder/f"roof-{run['highest']:02d}-flags-5x.mp4"
+    stats = run["stats"]
+    w, h = stats["clip"]["width"], stats["clip"]["height"]
+    errors = {}
+    for path in (raw, mp4):
+        if digest(path) != report["sha256"][path.name]:
+            raise ValueError("Changed recording")
+        info = probe(path)
+        video, = [s for s in info["streams"] if s["codec_type"] == "video"]
+        if (any(s["codec_type"] == "audio" for s in info["streams"])
+                or (video["width"], video["height"]) != (w, h+(0 if path==raw else 60 if w>=1200 else 48))
+                or video["codec_name"] != "h264" or video["avg_frame_rate"] != "30/1"):
+            raise ValueError("Unexpected video stream")
+        errors[path.name] = pts_error(path, stats["frames"], stats["fps"])
+    chapters = info["chapters"]
+    if len(chapters) != len(flags) or any(
+            abs(float(c["start_time"])-(e["ms"]/5000 if i else 0)) > .002
+            for i, (c, e) in enumerate(zip(chapters, flags))):
+        raise ValueError("Chapters do not match the flag clock")
+    # Compare by frame number only after checking both clocks independently.
+    filters = (f"[0:v]settb=1/30,setpts=N[a];[1:v]crop={w}:{h}:0:0,settb=1/30,setpts=N[b];"
+               "[a][b]ssim=stats_file=-:shortest=1")
+    data = subprocess.check_output(["ffmpeg","-nostdin","-v","error","-xerror","-threads","3",
+                                    "-i",raw,"-threads","3","-i",mp4,"-filter_complex_threads","3",
+                                    "-filter_complex",filters,"-f","null","-"], text=True)
+    return dict(engine=run["engine"], policy=run["policy"], mode=run["mode"], flags=run["highest"],
+                waves=report["waves"], chapters=len(chapters), decks=report["decks"],
+                wallMs=stats["elapsedMs"], duration=stats["duration"], fps=stats["fps"],
+                speed=stats["speed"], repeated=stats["repeated"], maxGapMs=stats["maxGap"],
+                gameSize=[w,h], videoSize=[video["width"],video["height"]], audioStreams=0,
+                maxPtsErrorMs=errors, gameFrameSsim=similarity(data,stats["frames"]),
+                sha256=report["sha256"])
+
+
 def confirmed_action(event, receipt):
     # Before v1.4, the live controller could misinterpret a picked card as a
     # cooldown. Apply the stricter rule to original logs without editing them.
@@ -305,7 +374,14 @@ def render(folder, check=False, partial=False):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder", type=Path)
-    p.add_argument("--check", action="store_true")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true")
+    mode.add_argument("--compare", action="store_true", help="decode and compare an existing film to the capture")
     p.add_argument("--partial", action="store_true", help="inspect an interrupted MKV without a run summary")
     args = p.parse_args()
-    render(args.folder, args.check, args.partial)
+    if args.compare:
+        if args.partial:
+            p.error("--compare requires a completed recording")
+        print(json.dumps(compare_film(args.folder), indent=2))
+    else:
+        render(args.folder, args.check, args.partial)

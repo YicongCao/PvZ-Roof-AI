@@ -14,6 +14,20 @@ import trials
 
 
 class TrialIndex(unittest.TestCase):
+    def test_frame_comparison_requires_a_pair_per_frame(self):
+        data = "n:1 Y:0.999 All:0.999 (30.0)\nn:2 Y:0.981 All:0.981 (17.2)\n"
+        self.assertEqual(footage.similarity(data, 2), dict(frames=2,mean=.99,minimum=.981,worstFrame=1))
+        for invalid in [data.replace("n:2","n:3"),data.replace("0.981","nan"),data.splitlines()[0]]:
+            with self.assertRaises(ValueError):
+                footage.similarity(invalid, 2)
+
+    def test_b_frames_sorted_by_presentation_time_but_missing_frames_rejected(self):
+        with patch("footage.subprocess.check_output", return_value="0\n0.067\n0.033\n"):
+            self.assertAlmostEqual(footage.pts_error("sample.mkv",3,30), .333333)
+        for pts in ["0\n0.067\n", "0\n0.033\n0.033\n", "0\n0.033\n0.069\n"]:
+            with patch("footage.subprocess.check_output", return_value=pts), self.assertRaises(ValueError):
+                footage.pts_error("sample.mkv",3,30)
+
     def test_movie_copy_can_be_modified_without_changing_the_record(self):
         with tempfile.TemporaryDirectory() as work:
             original = Path(work)/"record.mp4"

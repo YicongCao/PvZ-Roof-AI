@@ -230,6 +230,42 @@ test('save a row clear until an imp has landed and can threaten a plant',()=>{
   assert.equal(sustain(s,m,b).type,20)
 })
 
+test('when fresh shells are too late, a free pot can delay a red giant on its own lane',()=>{
+  const s=initial(20),m={formation:'guarded'}
+  s.wave=8
+  s.sun=8000
+  s.t=458494
+  s.cards=[{type:33,active:true,slot:0}]
+  s.mowers=[]
+  for(const [r,c] of formation(m.formation).launchers)s.plants.push({type:47,r,c,state:36})
+  s.enemies=[{...mob(1,625,32),key:9,phase:0,hp:2400}]
+  before(s,m)
+  const block=()=>sustain(s,m,board(s))
+  assert.deepEqual(block(),{kind:'plant',r:1,c:7,type:33,why:'delay giant',slot:0})
+  m.air.push({r:1,x:685,t:s.t-300})
+  assert.equal(block().why,'delay giant')
+  s.enemies[0].hp=496
+  assert.notEqual(block()?.why,'delay giant')
+  s.enemies[0].hp=2400
+  for(const change of [{phase:70},{x:590},{x:700},{frozen:true},{type:23}]){
+    const saved=s.enemies[0]
+    s.enemies[0]={...saved,...change}
+    assert.notEqual(block()?.why,'delay giant')
+    s.enemies[0]=saved
+  }
+  s.enemies.push({...mob(1,650,12),key:10})
+  assert.notEqual(block()?.why,'delay giant')
+  s.enemies.pop()
+  s.warning=true
+  assert.notEqual(block()?.why,'delay giant')
+  s.warning=false
+  s.ice=[9,7,9,9,9]
+  assert.notEqual(block()?.why,'delay giant')
+  s.ice[1]=9
+  s.plants.push({type:33,r:1,c:7})
+  assert.notEqual(block()?.why,'delay giant')
+})
+
 test('an approaching pogo changes the first pair without moving the other side',()=>{
   const s=initial(13),m={formation:'ten',pogo:true}
   s.wave=16

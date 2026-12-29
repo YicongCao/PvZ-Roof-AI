@@ -138,7 +138,7 @@ export function planted(s,a,sent) {
     s.plants.some(p=>p.type===a.type&&p.r===a.r&&p.c===a.c))
 }
 
-export const version='roof-v1.19'
+export const version='roof-v1.20'
 export function deckFor(round,m={}) {
   return round ? chooseDeck(round,m) : first
 }

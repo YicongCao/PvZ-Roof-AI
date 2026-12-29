@@ -424,6 +424,20 @@ export function sustain(s,m,b) {
       }
     }
   }
+  // A red giant reaches a front cannon at x≈591. When the instant
+  // counters are unavailable, let it swing at an empty pot first.
+  if(isTen(m)&&count(47)>=7&&s.sun>=400&&s.wave!==19&&!s.warning&&slot(33)!==undefined) {
+    for(const z of land) {
+      if(z.type!==32||z.x<608||z.x>675||z.frozen||z.phase===70)continue
+      const r=z.r
+      if(cells[r][5].plant?.type!==47||cells[r][7].pot||cells[r][7].plant)continue
+      if(land.some(e=>e.r===r&&e.type===12&&e.x<685))continue
+      if(z.hp<=1800&&m.air.some(a=>Math.abs(r-a.r)<=1&&Math.abs(z.x+28-a.x)<100&&
+        s.t-a.t>=250))continue
+      const a=place(33,r,7,'delay giant')
+      if(valid(a))return a
+    }
+  }
   // Restore a pot before spending a card on the top layer.
   if(s.wave===19 && s.sun<245 && s.cards.some(c=>c.type===14))return
   if(flying.length && s.sun<200 && s.cards.some(k=>k.type===27))return

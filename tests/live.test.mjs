@@ -6,6 +6,7 @@ import {decide,deckFor,price,board,onResult} from '../live/policy.mjs'
 import {consider,predict,timeCherry} from '../live/timing.mjs'
 import {before,frost,sustain} from '../live/tactics.mjs'
 import {observe} from '../live/observe.mjs'
+import {track,project,aim} from '../live/lead.mjs'
 
 function initial(round=0) {
   const plants=[]
@@ -163,8 +164,39 @@ test('observation stays within a disposable roof guest board',()=>{
   }
 })
 
+test('lead uses same-round visible tracks and is robust to unknown types',()=>{
+  const m={}, s=initial(5)
+  const z={...mob(1,780,12),key:7,chilled:false}
+  s.enemies=[z]
+  track(s,m)
+  s.t+=100
+  z.x=755
+  track(s,m)
+  assert.equal(project(s,z,m),89) // Type, chilling and speed precede location-only fallback.
+  const center=aim(s,m,[z],1)
+  assert.ok(center>730 && center<760)
+  assert.equal(project(s,{...z,frozen:true},m),0)
+  s.round++
+  track(s,m)
+  assert.equal(m.history.get(7).length,1)
+  assert.ok(Number.isFinite(project(s,{...z,type:32},m)))
+  assert.ok(Number.isFinite(project(s,{...z,type:32,chilled:true},m)))
+})
+
+test('a leak in a lane without a mower takes priority over building',()=>{
+  const s=initial(1),m={}
+  s.sun=500
+  s.mowers=[0,1,2,4].map(r=>({r,state:1}))
+  s.enemies=[mob(3,101)]
+  before(s,m)
+  const action=sustain(s,m,board(s))
+  assert.equal(action.type,20)
+  assert.equal(action.r,3)
+  assert.equal(action.why,'open lane')
+})
+
 test('no editor calls, cloud writes or restored sessions in the player',()=>{
-  for (const file of ['run','observe','input','policy','tactics','timing','browser']) {
+  for (const file of ['run','observe','input','policy','tactics','timing','lead','browser']) {
     const src=readFileSync('live/'+file+'.mjs','utf8')
     assert.doesNotMatch(src,/_gardenChange|_gardenEditor|_gardenSandbox|FS\.writeFile|_pvzCloudModeEnable/)
   }

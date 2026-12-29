@@ -31,8 +31,8 @@ const log=(kind,details={})=>{
   emit('events',evt)
 }
 const shot=async name=>page.screenshot({path:join(dir,name+'.png'),timeout:6000})
-const sourceFiles=['browser','capture','input','observe','policy','run','tactics','timing'].map(name=>'live/'+name+'.mjs')
-sourceFiles.push('benchmarks/policy-tree.json')
+const sourceFiles=['browser','capture','input','lead','observe','policy','run','tactics','timing'].map(name=>'live/'+name+'.mjs')
+sourceFiles.push('benchmarks/policy-tree.json','benchmarks/lead.json')
 const sources=Object.fromEntries(sourceFiles.map(path=>[path,
   createHash('sha256').update(readFileSync(join(root,path))).digest('hex')]))
 const manifest={start,engine,target,policy:policy.version,session:'full_unlock guest',mode:15,sources}

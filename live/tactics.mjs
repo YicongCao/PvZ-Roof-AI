@@ -1,5 +1,6 @@
 // Roof survival controller. Coordinates are zero-based, time is in game ticks.
 // It never calls the game's editor. The caller executes at most one intent per observation.
+import {aim,track} from './lead.mjs'
 const order=[1,3,2,0,4]
 const launchers=[[1,4],[3,4],[2,4],[0,4],[4,4],[2,0],[0,0],[4,0]]
 const protectedCells=[[1,1],[3,1],[1,2],[3,2]]
@@ -9,6 +10,7 @@ const key=a=>[a.kind,a.r,a.c,a.type].join('/')
 const shovel=p=>({kind:'shovel',r:p.r,c:p.c,key:p.key,why:'rebuild'})
 
 export function before(s,m) {
+  track(s,m)
   if(m.round!==s.round) {
     m.round=s.round
     m.wave=-1
@@ -55,7 +57,7 @@ export function chooseDeck(round,m) {
     else deck.push(1)
     deck.push(41)
   }
-  for(const type of [30,20,17,1,41,34,47,37,39,44,3])if(!deck.includes(type))deck.push(type)
+  for(const type of [20,30,17,1,41,34,47,37,39,44,3])if(!deck.includes(type))deck.push(type)
   return deck.slice(0,10)
 }
 
@@ -78,19 +80,22 @@ function artillery(s,m,foes) {
     const mass=battery.length>=6 ? 4 : battery.length>=3 ? 7 : 11
     if(!urgent && score<mass)continue
     if(battery.length<3 && available.length===1 && !urgent && !problem.length && since<720)continue
-    if(!urgent && since<305)continue
-    if(urgent && since<160 && nearest>680)continue
+    if(!urgent && since<330)continue
+    if(urgent && since<260 && nearest>645)continue
     if(!urgent && available.length<2 && score<8)continue
-    const x=vehicle && nearest<705 ? Math.max(440,Math.round(nearest-25)) :
-      nearest<620 ? Math.max(487,Math.round(nearest+5)) : 716
-    goals.push({r,score,x})
+    goals.push({r,score,side})
   }
   goals.sort((a,b)=>b.score-a.score)
   if(!goals.length)return
   const target=goals[0]
-  const launcher=available.sort((a,b)=>a.c-b.c||a.r-b.r)[0]
-  return {kind:'fire',r:launcher.r,c:launcher.c,x:target.x,y:110+85*target.r,
-    target:target.r,why:'incoming group'}
+  const x=aim(s,m,target.side,target.r)
+  // A click within 100 px of the selected gun can be swallowed during its
+  // initial targeting delay. Prefer a more distant gun, otherwise wait.
+  const launcher=available.sort((a,b)=>a.c-b.c||a.r-b.r).find(p=>
+    Math.hypot(x-90-80*p.c,85*(target.r-p.r)-20*(5-p.c)+5)>=103)
+  if(!launcher)return
+  return {kind:'fire',r:launcher.r,c:launcher.c,x,y:110+85*target.r,
+    target:target.r,why:'predicted impact'}
 }
 
 export function frost(s,m,b) {
@@ -137,6 +142,34 @@ export function sustain(s,m,b) {
       if(a)return a
     }
   }
+  // Once a mower has fired the next leak on that lane ends the entire run.
+  // A nearby pot in another row can also carry a cherry.
+  for(const z of land) {
+    if(z.x>330||z.hp<40||s.mowers?.some(v=>v.r===z.r&&v.state===1))continue
+    if(s.t-(m.recent['lane'+z.r]??-500)<160)continue
+    const a=quick(20,z.r,6,'open lane')
+    if(a)return a
+    const col=Math.max(0,Math.min(4,Math.floor(z.x/80)))
+    for(const c of [col,col+1,col-1]) {
+      if(c<0)continue
+      for(const r of [z.r,z.r-1,z.r+1]) {
+        if(r<0||r>4||!free(r,c))continue
+        if(r===z.r&&z.x>40&&slot(17)!==undefined) {
+          const defense=grow(17,r,c,'open lane')
+          if(valid(defense))return defense
+        }
+        if(slot(2)===undefined)continue
+        const defense=grow(2,r,c,'open lane')
+        if(valid(defense))return defense
+      }
+    }
+    if(z.x>48&&s.sun>=25) {
+      for(const c of [col,col-1])if(c>=0&&free(z.r,c)&&!cells[z.r][c].pot) {
+        const pot=place(33,z.r,c,'block leak')
+        if(valid(pot))return pot
+      }
+    }
+  }
   const rocket=artillery(s,m,front)
   if(rocket)return rocket
   for(const z of land) {
@@ -148,7 +181,7 @@ export function sustain(s,m,b) {
     const impact=m.air.some(a=>Math.abs(r-a.r)<=1&&Math.abs(z.x+28-a.x)<110)
     const limit=heavy ? 625 : danger.has(z.type)?565:450
     if(z.x>limit || (impact && !giant && z.x>530))continue
-    if(!heavy&&z.type!==24&&!danger.has(z.type)&&z.hp+z.helmet+z.shield<160)continue
+    if(!heavy&&z.type!==24&&!danger.has(z.type)&&z.hp+z.helmet+z.shield<160&&z.x>300)continue
     const crowd=land.filter(e=>Math.abs(e.r-r)<2&&Math.abs(e.x-z.x)<135).length
     const blast=land.filter(e=>e.r===r&&e.x<660).length
     if(!heavy&&z.x>=385&&crowd<2&&!danger.has(z.type)&&!z.eat)continue
@@ -196,6 +229,7 @@ export function sustain(s,m,b) {
   for(const [r,c] of protectedCells) {
     const v=cells[r][c]
     if(v.plant?.type===37||slot(37)===undefined||!cells[r][3].plant)continue
+    if(land.some(z=>z.r===r && z.x<410))continue
     if(c===2&&(cells[r][3].plant?.type!==44||count(47)<1))continue
     const a=v.plant?canShovel(v.plant)&&shovel(v.plant):grow(37,r,c,'protect from above')
     if(valid(a))return a

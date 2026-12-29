@@ -137,6 +137,8 @@ v1.10 增加了近距离拦截。十炮初版的一局第 9 轮第 19 波，跳�
 
 两局十炮分别在中段的第 10 波消耗 6 发和 8 发炮弹，后一局到第 12 波时没有炮可以发射。屋顶[最后一波才启动空降计时](https://github.com/wszqkzqk/PvZ-Portable/blob/2493154028b8542a58bc2caed14fda83b1b7c57e/src/Lawn/Board.cpp#L4941-L4950)，[冰冻可阻止额外空降](https://github.com/wszqkzqk/PvZ-Portable/blob/2493154028b8542a58bc2caed14fda83b1b7c57e/src/Lawn/Board.cpp#L4794-L4798)。v1.12 在十炮方案已有至少 8 门炮时跳过第 10 波前的冰冻，保留第 20 波前的预放和唤醒。目的是缩短第 10 波敌人停留在射程外的时间，减少重复发射。
 
+第 33 旗的一段原片中，第 2 路后排炮还在，记录却将其占用的两格判空。该局仅这两格就有 104 次种植被拒。[投射物伤害](https://github.com/wszqkzqk/PvZ-Portable/blob/2493154028b8542a58bc2caed14fda83b1b7c57e/src/Lawn/Projectile.cpp#L617)可以把耐久恰好降到零，[植物更新](https://github.com/wszqkzqk/PvZ-Portable/blob/2493154028b8542a58bc2caed14fda83b1b7c57e/src/Lawn/Plant.cpp#L2872-L2876)在耐久为负时才移除植物。v1.13 按死亡、压扁和负耐久三个条件排除植物，保留仍然占格的零耐久炮。
+
 ## 04　先校准环境
 
 下表把目标定为 Garden Hub 固定版本配套的 [PvZ-Portable `2493154`](https://github.com/wszqkzqk/PvZ-Portable/tree/2493154028b8542a58bc2caed14fda83b1b7c57e)。社区引擎与官方客户端的证据分别记录。所有校准都用独立场景和成对日志复测。

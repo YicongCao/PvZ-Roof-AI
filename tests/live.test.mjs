@@ -435,6 +435,41 @@ test('observation stays within a disposable roof guest board',()=>{
   }
 })
 
+test('a zero-health live launcher still occupies two tiles in the guest observation',()=>{
+  const i32=n=>{const b=Buffer.alloc(4);b.writeInt32LE(n);return b}
+  const pack=(id,data)=>Buffer.concat([i32(id),i32(data.length),data])
+  const chunk=(id,data)=>pack(id,Buffer.concat([i32(1),i32(1),i32(data.length),data]))
+  const array=(id,items=[])=>chunk(id,Buffer.concat([i32(0),i32(items.length),Buffer.alloc(12),...items]))
+  const base=Buffer.concat([pack(1,i32(0)),pack(14,Buffer.alloc(24)),pack(15,Buffer.alloc(24)),
+    ...[30,32,37,47].map(id=>pack(id,i32(0)))])
+  const plant=(row,hp,status=0)=>{
+    const body=Buffer.alloc(21),data=Buffer.alloc(56)
+    body.writeInt32LE(row,17)
+    data.writeInt32LE(47)
+    data.writeInt32LE(hp,28)
+    if(status)data[data.length-status]=1
+    return pack(100+row,Buffer.concat([pack(1,body),pack(100,data)]))
+  }
+  const all=Buffer.concat([chunk(1,Buffer.concat([i32(base.length),base])),
+    chunk(14,Buffer.concat([i32(24),pack(100,Buffer.alloc(16))])),chunk(18,i32(0)),
+    array(2),array(3,[plant(0,0,5),plant(1,0),plant(2,0,4),plant(3,-1),plant(4,75)]),
+    array(5),array(6)])
+  const data=Buffer.concat([Buffer.from('PVZP_SAVE4'),Buffer.alloc(2),i32(1),i32(all.length),i32(0),all])
+  globalThis.location={search:'?guest=1&preset=full_unlock'}
+  globalThis.window={Module:{_pvzAdapterGetState:i=>[15,3,1,0,0,0,0,0,1][i],
+    _pvzAdapterSaveNow:()=>1,FS:{readFile:()=>data}}}
+  try {
+    const s=observe()
+    assert.deepEqual(s.plants.map(p=>[p.r,p.hp]),[[1,0],[4,75]])
+    const {cells}=board(s)
+    assert.equal(cells[1][0].plant.key,101)
+    assert.equal(cells[1][1].plant.key,101)
+  } finally {
+    delete globalThis.window
+    delete globalThis.location
+  }
+})
+
 test('heavy reads stop at flag spawns but never hide the counter',()=>{
   const m={}
   for(const wave of [9,19]) {

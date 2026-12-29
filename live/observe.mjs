@@ -75,7 +75,9 @@ export function observe(progressOnly=false) {
     }
     return items
   }
-  s.plants=array(3,(b,end,o,key)=>a[end-5]||a[end-4]||int(b+28)<=0?null:{
+  // Projectile damage can leave a live plant at exactly zero. The
+  // dead/squished flags still remove a plant killed by a bite or crush.
+  s.plants=array(3,(b,end,o,key)=>a[end-5]||a[end-4]||int(b+28)<0?null:{
     key,r:o.r,c:int(b+4),type:int(b),hp:int(b+28),max:int(b+32),state:int(b+24),
     asleep:!!a[end-3],onBoard:!!a[end-2],imitated:int(end-14)
   })

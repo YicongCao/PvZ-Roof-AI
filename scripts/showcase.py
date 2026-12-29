@@ -57,6 +57,8 @@ def write_index(folder):
     data["film"] = {
         "name": name, "bytes": dest.stat().st_size, "sha256": index["sha256"][name],
         "engine": run["engine"], "policy": run["policy"], "updates": index["updates"],
+        "formation": run.get("formation","classic"), "aimModel": run.get("aimModel","classic"),
+        "heldAfterClick": index.get("heldAfterClick",0),
         "decks": index["decks"], "waves": index["waves"], "issued": index["issued"],
         "confirmed": index["confirmed"], "timingTree": index["timingTree"], **run["stats"],
     }

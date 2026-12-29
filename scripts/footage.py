@@ -137,18 +137,28 @@ def digest(file):
     return h.hexdigest()
 
 
+def confirmed_action(event, receipt):
+    # Before v1.4, the live controller could misinterpret a picked card as a
+    # cooldown. Apply the stricter rule to original logs without editing them.
+    return bool(receipt and receipt["ok"] and event["sent"] and
+                (event["action"]["kind"] != "plant" or receipt.get("cursor", 0) == 0))
+
+
 def audit(folder, run, events, flags, output):
     """Count observed receipts separately from issued commands and model proposals."""
-    receipts = {e["seq"]: e["ok"] for e in lines(folder / "receipts.ndjson")}
+    receipts = {e["seq"]: e for e in lines(folder / "receipts.ndjson")}
     sent, accepted = Counter(), Counter()
     prior = -1
-    actions, confirmed = 0, 0
+    actions, confirmed, held = 0, 0, 0
     for e in lines(folder / "inputs.ndjson"):
         seq, action = e["seq"], e["action"]
         if seq <= prior:
             raise ValueError("Out of order action")
         prior = seq
-        ok = receipts.pop(seq, False) and e["sent"]
+        receipt = receipts.pop(seq, None)
+        ok = confirmed_action(e, receipt)
+        if action["kind"] == "plant" and receipt and receipt.get("cursor", 0) != 0:
+            held += 1
         sent[action["kind"]] += 1
         if ok:
             accepted[action["kind"]] += 1
@@ -173,7 +183,7 @@ def audit(folder, run, events, flags, output):
         "waves": sum(e["kind"] == "wave" and e["wave"] > 0 for e in events),
         "wallFlagMs": [e["ms"] for e in flags],
         "videoFlagMs": [round(e["ms"]/5) for e in flags],
-        "issued": sent, "confirmed": accepted,
+        "issued": sent, "confirmed": accepted, "heldAfterClick": held,
         "timingTree": {"proposals": proposals, "actions": actions, "confirmed": confirmed},
         "sha256": {f.name: digest(f) for f in proof},
     }
@@ -192,7 +202,7 @@ def metadata(folder, run, events, flags):
     w, h = stats["clip"]["width"], stats["clip"]["height"]
     pad = 60 if w >= 1200 else 48
     font = 27 if w >= 1200 else 22
-    suffix = " · 中断" if run["result"] == "interrupted" else ""
+    suffix = {"goal": "", "interrupted": " · 中断", "lost": " · 失守"}.get(run["result"], " · 未完成")
     title = f"屋顶无尽 · {run['highest']} 旗 · 5 倍速{suffix}"
     meta = [";FFMETADATA1", "title=" + title, "comment=Garden Hub WASM / AI / silent / 5x"]
     for i, e in enumerate(flags):
@@ -219,7 +229,7 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text"""]
         labels.append(f"Dialogue: 0,{stamp(begin)},{stamp(end)},Main,,0,0,0,,{pos}{label}")
 
     caption(0, duration, .022, "Garden Hub    屋顶无尽", "F1F6F6")
-    caption(0, duration, .847, "试验局    5×" if suffix else "策略 AI    5×", "8FD1FF")
+    caption(0, duration, .847, (suffix[3:]+"局    5×") if suffix else "策略 AI    5×", "8FD1FF")
     white = "ECEFF0"
     steps = [(0, 0, 0, 0)]
     for e in events:
@@ -243,7 +253,7 @@ def render(folder, check=False, partial=False):
     if check:
         return
     w, h = metadata(folder, run, events, flags)
-    prefix = "interrupted-" if run["result"] == "interrupted" else ""
+    prefix = {"goal":"", "interrupted":"interrupted-", "lost":"lost-"}.get(run["result"],"incomplete-")
     output = folder / f"{prefix}roof-{run['highest']:02d}-flags-5x.mp4"
     tmp = output.with_suffix(".part.mp4")
     subprocess.run(["ffmpeg", "-y", "-nostdin", "-v", "error", "-i", "capture.mkv",

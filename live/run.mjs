@@ -116,7 +116,7 @@ try {
     if(lastAction) {
       const a=lastAction.action
       let ok=true
-      if(a.kind==='plant')ok=lastAction.sent&&(!s.cards[a.slot].active||s.plants.some(p=>p.type===a.type&&p.r===a.r&&p.c===a.c))
+      if(a.kind==='plant')ok=policy.planted(s,a,lastAction.sent)
       if(a.kind==='fire')ok=s.plants.some(p=>p.type===47&&p.r===a.r&&p.c===a.c&&p.state!==37)
       if(a.kind==='collect')ok=!s.items.some(v=>v.key===a.key)
       if(a.kind==='shovel')ok=!s.plants.some(p=>p.key===a.key)

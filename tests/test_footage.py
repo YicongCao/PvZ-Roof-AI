@@ -84,6 +84,13 @@ class Timeline(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "starting position"):
             self.check_trace()
 
+    def test_lost_game_is_labeled_in_metadata_and_overlay(self):
+        self.run.update(result="lost",target=50)
+        run, events, flags = self.check_trace()
+        footage.metadata(self.folder, run, events, flags)
+        self.assertIn("失守", (self.folder/"chapters.ffmeta").read_text())
+        self.assertIn("失守局", (self.folder/"score.ass").read_text())
+
     def test_skipped_wave_is_rejected(self):
         del self.events[5]
         with self.assertRaisesRegex(ValueError, "Missing or repeated"):
@@ -133,6 +140,12 @@ class Timeline(unittest.TestCase):
         acks.append(acks[0])
         with self.assertRaisesRegex(ValueError,"Duplicate"):
             index()
+
+    def test_held_card_in_legacy_recordings_is_rejected(self):
+        event=dict(action=dict(kind="plant",type=33),sent=True)
+        self.assertFalse(footage.confirmed_action(event,dict(ok=True,cursor=1)))
+        self.assertFalse(footage.confirmed_action(event,None))
+        self.assertTrue(footage.confirmed_action(event,dict(ok=True,cursor=0)))
 
     def test_interruption_never_yields_a_success(self):
         self.run["stats"]["interrupted"] = True

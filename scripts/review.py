@@ -5,7 +5,7 @@ from collections import Counter
 from pathlib import Path
 import sys
 
-from footage import lines
+from footage import lines, confirmed_action
 
 
 def moves(folder):
@@ -19,7 +19,7 @@ def moves(folder):
     for row in lines(folder/"inputs.ndjson"):
         a, ms = row["action"], row["ms"]
         ack = receipts.get(row["seq"])
-        if not (row["sent"] and ack and ack["ok"] and a["kind"] in ("plant", "fire", "shovel")):
+        if not confirmed_action(row, ack) or a["kind"] not in ("plant", "fire", "shovel"):
             continue
         if ack["ms"] < ms or (result and result[-1]["ack"] > ms):
             raise ValueError("Inconsistent action clock")
@@ -40,7 +40,7 @@ def rows(folder):
         raise ValueError("Missing completed-flag observations")
     if flags[0]["round"] or flags[0]["wave"]:
         raise ValueError("Missing standard start")
-    receipts = {e["seq"]: e["ok"] for e in lines(folder/"receipts.ndjson")}
+    receipts = {e["seq"]: e for e in lines(folder/"receipts.ndjson")}
     actions = list(lines(folder/"inputs.ndjson"))
     # Each selection phase has no board snapshots. Use the final active
     # observation before each flag change, and record the measurement lag.
@@ -66,7 +66,7 @@ def rows(folder):
         while index < len(actions) and actions[index]["ms"] < ms:
             act = actions[index]
             attempts += 1
-            if act["sent"] and receipts.get(act["seq"]):
+            if confirmed_action(act, receipts.get(act["seq"])):
                 confirmed[act["action"]["kind"]] += 1
                 why[act["action"].get("why")] += 1
             index += 1

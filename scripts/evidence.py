@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from dependencies import ROOT
-from footage import digest, lines, verify
+from footage import confirmed_action, digest, lines, verify
 from policy import predict
 from review import write_csv
 
@@ -67,7 +67,7 @@ def decisions(folder):
             raise ValueError("Model changed since recording")
     model = json.loads((ROOT/"benchmarks/policy-tree.json").read_text())
     rows = infer(model, lines(folder/"decisions.ndjson"))
-    acks = {r["seq"]: r["ok"] for r in lines(folder/"receipts.ndjson")}
+    acks = {r["seq"]: r for r in lines(folder/"receipts.ndjson")}
     observations = iter(lines(folder/"observations.ndjson"))
     state = next(observations, None)
     for e in lines(folder/"inputs.ndjson"):
@@ -91,7 +91,7 @@ def decisions(folder):
             if a["why"] != "predicted impact":
                 raise ValueError("Missing timing decision")
             rows[key] = blank(key)
-        bind(rows[key], e, e["sent"] and acks.get(e["seq"], False))
+        bind(rows[key], e, confirmed_action(e, acks.get(e["seq"])))
     return [rows[k] for k in sorted(rows)]
 
 

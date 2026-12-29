@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
-import {decide,deckFor,price,board,onResult} from '../live/policy.mjs'
+import {decide,deckFor,price,board,onResult,planted} from '../live/policy.mjs'
 import {consider,predict,timeCherry} from '../live/timing.mjs'
 import {before,frost,sustain,formation} from '../live/tactics.mjs'
 import {observe} from '../live/observe.mjs'
@@ -189,6 +189,32 @@ test('an accepted shot is accounted for while airborne',()=>{
   s.t+=450
   before(s,m)
   assert.equal(m.air.length,0)
+})
+
+test('air defense uses a clear pot in another lane and rejects a held card',()=>{
+  const s=initial(6),m={}
+  s.wave=12
+  s.sun=150
+  s.enemies=[{...mob(4,104,16),air:20}]
+  s.items=[{x:111,y:169,key:11,type:4}]
+  s.ice=[9,6,9,9,8]
+  s.plants.push({type:33,r:0,c:6})
+  const b=board(s)
+  assert.equal(b.place(33,1,6,'test'),undefined)
+  const a=decide(s,m)
+  assert.deepEqual([a.type,a.r,a.c],[27,0,6])
+  s.cards[a.slot].active=false
+  s.cursor=1
+  assert.equal(planted(s,a,true),false)
+  onResult(s,a,false,m)
+  s.cursor=0
+  s.cards[a.slot].active=true
+  const retry=decide(s,m)
+  assert.equal(retry.type,27)
+  assert.notEqual(retry.c,a.c)
+  s.cards[retry.slot].cooldown=720
+  assert.equal(planted(s,retry,true),true)
+  assert.equal(planted(s,retry,false),false)
 })
 
 test('observation stays within a disposable roof guest board',()=>{

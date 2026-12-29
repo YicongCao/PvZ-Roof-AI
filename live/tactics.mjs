@@ -130,11 +130,28 @@ export function frost(s,m,b) {
   }
 }
 
+export function airDefense(s,m,b) {
+  if(!s.enemies.some(e=>e.type===16&&e.air>0&&e.x<520) ||
+    b.slot(27)===undefined || s.plants.some(p=>p.type===27))return
+  // Blover is global. Search all five lanes for a free pot before buying
+  // one. Keep an unusable tile out of the queue after a rejected click.
+  for(const existing of [true,false]) {
+    if(!existing && s.sun<125)break
+    for(const c of [6,5,4,3,2,1,0,7,8])for(const r of order) {
+      const cell=b.cells[r][c]
+      if(cell.plant||!!cell.pot!==existing)continue
+      const a=b.grow(27,r,c,'air defense')
+      if(a&&!(m.failed[key(a)]>s.t))return a
+    }
+  }
+}
+
 export function sustain(s,m,b) {
   const {cells,slot,place,grow,count}=b
   const {launchers,protectedCells,income,armor,melon,utility}=formation(m.formation)
   const valid=a=>a && !(m.failed[key(a)]>s.t)
-  const canShovel=p=>p && ![2,4,17,20,27,33,47].includes(p.type)&&valid(shovel(p))
+  const canShovel=p=>p && ![2,4,20,27,33,47].includes(p.type)&&valid(shovel(p))&&
+    (p.type!==17||!s.enemies.some(e=>e.r===p.r&&Math.abs(e.x-80-80*p.c)<175))
   const front=s.enemies.filter(e=>e.type!==20).sort((a,b)=>a.x-b.x)
   const land=front.filter(e=>e.type!==16||e.air===0)
   function free(r,c) {
@@ -151,12 +168,6 @@ export function sustain(s,m,b) {
     }
   }
   const flying=front.filter(e=>e.type===16&&e.air>0)
-  if(flying.length&&flying[0].x<460) {
-    for(const r of order) {
-      const a=quick(27,r,6,'air defense')
-      if(a)return a
-    }
-  }
   // Once a mower has fired the next leak on that lane ends the entire run.
   // A nearby pot in another row can also carry a cherry.
   for(const z of land) {

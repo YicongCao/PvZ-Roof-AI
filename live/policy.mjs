@@ -1,4 +1,4 @@
-import {before,chooseDeck,sustain,frost,formation} from './tactics.mjs'
+import {before,chooseDeck,sustain,frost,formation,airDefense} from './tactics.mjs'
 export {onResult} from './tactics.mjs'
 import {consider,timeCherry} from './timing.mjs'
 export const first=[1,33,32,34,39,44,17,4,2,41]
@@ -22,7 +22,7 @@ export function board(s) {
   const slot=type=>s.cards.find(k=>k.type===type&&k.active&&price(s,type)<=s.sun)?.slot
   const place=(type,r,c,why)=>{
     const key=slot(type)
-    if(key===undefined||!cells[r]?.[c])return
+    if(key===undefined||!cells[r]?.[c]||c>=(s.ice?.[r]??9))return
     return {kind:'plant',r,c,slot:key,type,why}
   }
   const grow=(type,r,c,why)=>cells[r][c].pot ? place(type,r,c,why) : place(33,r,c,why)
@@ -112,10 +112,17 @@ export function decide(s,m={}) {
   consider(s,m)
   if(s.cursor!==0)return {kind:'clear'}
   const b=board(s)
-  return frost(s,m,b)||pickup(s)||timeCherry(s,m,b)||(s.round===0?opening(s,m):sustain(s,m,b))
+  return airDefense(s,m,b)||frost(s,m,b)||pickup(s)||timeCherry(s,m,b)||(s.round===0?opening(s,m):sustain(s,m,b))
 }
 
-export const version='roof-v1.3'
+// Selecting a card also marks it inactive. A card still on the cursor after
+// clicking an icy or occupied square is a rejection, not a successful plant.
+export function planted(s,a,sent) {
+  return !!sent&&s.cursor===0&&(s.cards[a.slot].cooldown>0||
+    s.plants.some(p=>p.type===a.type&&p.r===a.r&&p.c===a.c))
+}
+
+export const version='roof-v1.4'
 export function deckFor(round,m={}) {
   return round ? chooseDeck(round,m) : first
 }

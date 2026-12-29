@@ -39,6 +39,14 @@ export function observe(progressOnly=false) {
   s.paused=Boolean(a[base[1].at])
   s.sun=int(base[30].at)
   s.t=int(base[32].at)
+  // Visible Zomboni tracks only. Nine means all nine columns are clear.
+  // Board::IsIceAt uses PixelToGridXKeepOnBoard(left edge + 12).
+  if(base[14]?.n!==24||base[15]?.n!==24)throw Error('Unexpected ice fields')
+  s.ice=Array.from({length:5},(_,r)=>{
+    const left=int(base[14].at+4*r)
+    if(!int(base[15].at+4*r)||left>750)return 9
+    return Math.min(8,Math.max(0,Math.floor((left+12-40)/80)))
+  })
   // Only the presence of the visible "huge wave" announcement, not its timer.
   s.warning=int(base[47].at)>0
   s.cursor=int(single(14)[100].at+12)

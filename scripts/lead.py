@@ -49,18 +49,24 @@ def samples(record, rounds):
                 last = t
 
 
-def collect(root, dest):
+def collect(root, dest, pogo=False):
     # Whole rounds, chosen before fitting. No trajectories shared between folds.
     count = Counter()
-    for name, part, rounds in [
+    series = [
             ("match04", "fit", range(2)), ("pilot03", "fit", range(4)),
-            ("pilot03", "test", range(4, 5)), ("trial02", "test", range(1))]:
+            ("pilot03", "test", range(4, 5)), ("trial02", "test", range(1))]
+    if pogo:
+        series = [
+            ("match08", "fit", range(5)), ("match09", "fit", range(4)),
+            ("match10", "fit", range(11)), ("match11", "test", range(10)),
+            ("match13", "test", range(5))]
+    for name, part, rounds in series:
         folder = root / name
         ended = {(e["round"], e["flags"]) for e in lines(folder/"events.ndjson")
                  if e["kind"] == "flag"}
         if name != "match04" and (rounds[-1], (rounds[-1]+1)*2) not in ended:
             raise ValueError(f"{name} round not yet finished")
-        count.update((part, *row) for row in samples(folder, rounds))
+        count.update((part, *row) for row in samples(folder, rounds) if not pogo or row[0] == 18)
     dest.parent.mkdir(exist_ok=True, parents=True)
     with dest.open("w", newline="") as f:
         w = csv.writer(f, lineterminator="\n")
@@ -79,7 +85,7 @@ def keys(kind, slow, zone, moved):
     yield f"*/{slow}"
 
 
-def train(source, dest):
+def train(source, dest, baseline=None):
     groups = defaultdict(list)
     holdout = []
     n = 0
@@ -97,11 +103,14 @@ def train(source, dest):
                 raise ValueError("Invalid partition")
     medians = {k: statistics.median(v) for k, v in groups.items() if len(v) >= 20}
     errors = defaultdict(list)
+    old = json.loads(baseline.read_text())["medians"] if baseline else None
     for features, lead in holdout:
         pred = next(medians[k] for k in keys(*features) if k in medians)
         errors["stationary"].append(lead)
         errors["slow_only"].append(abs(lead-medians[f"*/{features[1]}"]))
         errors["model"].append(abs(pred-lead))
+        if old:
+            errors["original"].append(abs(next(old[k] for k in keys(*features) if k in old)-lead))
     model = {"horizon": HORIZON, "fit": n, "test": len(holdout),
              "mae": {k: round(statistics.mean(e), 3) for k, e in errors.items()},
              "medians": dict(sorted(medians.items()))}
@@ -114,10 +123,12 @@ def train(source, dest):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--collect", type=Path, help="local guest runs root")
+    ap.add_argument("--pogo", action="store_true", help="fit the optional pogo-only correction")
     ap.add_argument("--out", type=Path, default=BUILD/"lead")
     args = ap.parse_args()
-    data = ROOT/"benchmarks"/"lead-samples.csv"
+    name = "pogo" if args.pogo else "lead"
+    data = ROOT/"benchmarks"/(name+"-samples.csv")
     if args.collect:
-        data = args.out/"lead-samples.csv"
-        collect(args.collect, data)
-    train(data, args.out/"lead.json")
+        data = args.out/data.name
+        collect(args.collect, data, args.pogo)
+    train(data, args.out/(name+".json"), ROOT/"benchmarks/lead.json" if args.pogo else None)

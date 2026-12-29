@@ -18,6 +18,8 @@ if(!/^[a-zA-Z0-9_-]+$/.test(label))throw Error('Use a new run name')
 const target=Number(process.env.GOAL||50)
 const layout=process.env.FORMATION||'classic'
 formation(layout)
+const aimModel=process.env.AIM_MODEL||'classic'
+if(!['classic','pogo'].includes(aimModel))throw Error('Unknown aim model')
 if(!Number.isInteger(target)||target<1||target>50)throw Error('Expected 1..50 flags')
 const dir=join(base,label)
 mkdirSync(base,{recursive:true})
@@ -36,10 +38,11 @@ const log=(kind,details={})=>{
 }
 const shot=async name=>page.screenshot({path:join(dir,name+'.png'),timeout:6000})
 const sourceFiles=['browser','capture','input','lead','observe','policy','run','sampling','tactics','timing'].map(name=>'live/'+name+'.mjs')
-sourceFiles.push('benchmarks/policy-tree.json','benchmarks/lead.json')
+sourceFiles.push('benchmarks/policy-tree.json','benchmarks/lead.json','benchmarks/pogo.json')
 const sources=Object.fromEntries(sourceFiles.map(path=>[path,
   createHash('sha256').update(readFileSync(join(root,path))).digest('hex')]))
-const manifest={start,engine,target,policy:policy.version,formation:layout,browser:browser.version(),session:'full_unlock guest',mode:15,sources}
+const manifest={start,engine,target,policy:policy.version,formation:layout,aimModel,
+  browser:browser.version(),session:'full_unlock guest',mode:15,sources}
 save('run',manifest)
 try {
   const ctrl=await enterRoof(page)
@@ -54,7 +57,7 @@ try {
   },1000)
   log('entered',{...await state(page),audio})
   await shot('start')
-  const policyState={formation:layout}
+  const policyState={formation:layout,pogo:aimModel==='pogo'}
   const windowState={}
   let progressOnly=false
   let nextDeck, lastRound=-1, lastWave, lastStage, clockTick=-1, lastAction=null

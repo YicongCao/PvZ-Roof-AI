@@ -1,5 +1,6 @@
 // Visible history only. Aim in unscaled, 800 × 600 client coordinates.
 import model from '../benchmarks/lead.json' with {type:'json'}
+import pogo from '../benchmarks/pogo.json' with {type:'json'}
 
 export function track(s,m) {
   const seen=new Map()
@@ -26,8 +27,9 @@ export function project(s,e,m) {
   const a=e.type,b=Number(!!e.chilled),c=Math.floor(e.x/150),d=moved
   const groups=[a+'/'+b+'/'+c+'/'+d,a+'/'+b+'/*/'+d,a+'/'+b+'/'+c,a+'/'+b,
     '*/'+b+'/*/'+d,'*/'+b]
+  const source=m.pogo&&a===18?pogo:model
   for(const key of groups) {
-    if(Object.hasOwn(model.medians,key))return model.medians[key]
+    if(Object.hasOwn(source.medians,key))return source.medians[key]
   }
   throw Error('Missing lead model fallback')
 }
@@ -44,8 +46,18 @@ export function aim(s,m,side,row) {
     let weight=1+Math.min(1800,e.hp+e.helmet+e.shield)/600
     if(giant||vehicle||e.type===15)weight+=9
     if(e.type===7||e.type===18||e.type===21)weight+=4
+    // A pogo can clear several occupied cells during one cannon flight.
+    // Preserve a margin for a second jump when there is no mower left.
+    let reach=half+radius
+    if(m.pogo&&e.type===18&&!e.frozen&&e.x<720) {
+      weight+=s.mowers?.some(v=>v.r===e.r&&v.state===1)?18:50
+      if(!e.chilled) {
+        weight*=1.5
+        reach-=60
+      }
+    }
     if(x<525)weight*=2
-    return {center,reach:half+radius,weight}
+    return {center,reach,weight}
   })
   let best=-1, target=716
   for(let x=460;x<=776;x+=4) {

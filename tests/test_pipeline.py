@@ -52,6 +52,11 @@ class Telemetry(unittest.TestCase):
             self.assertEqual(model,load("benchmarks/lead.json"))
             self.assertEqual((model["fit"],model["test"]),(8788,3037))
             self.assertLess(model["mae"]["model"],model["mae"]["slow_only"])
+            pogo=lead.train(ROOT/"benchmarks/pogo-samples.csv", Path(folder)/"pogo.json",
+                            ROOT/"benchmarks/lead.json")
+            self.assertEqual(pogo, load("benchmarks/pogo.json"))
+            self.assertEqual((pogo["fit"],pogo["test"]),(330,224))
+            self.assertLess(pogo["mae"]["model"],pogo["mae"]["original"])
 
     def test_same_world_until_first_choice(self):
         a, b, hold = self.pair["runs"]

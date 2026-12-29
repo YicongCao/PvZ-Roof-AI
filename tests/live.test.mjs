@@ -259,6 +259,25 @@ test('a leak in a lane without a mower takes priority over building',()=>{
   assert.equal(action.why,'open lane')
 })
 
+test('optional correction changes only pogo tracks and guards a missing mower',()=>{
+  const s=initial(10),m={}
+  const pogo={...mob(4,690,18),key:42,hp:500}
+  const group=[0,1,2,3,4,5].map(i=>({...mob(3,735+i,5),key:i+1}))
+  s.enemies=[...group,pogo]
+  s.mowers=[]
+  track(s,m)
+  s.t+=100
+  pogo.x=645
+  track(s,m)
+  const original=aim(s,m,s.enemies,3),other=project(s,group[0],m)
+  assert.equal(project(s,pogo,m),47)
+  m.pogo=true
+  assert.equal(project(s,pogo,m),101)
+  assert.equal(project(s,group[0],m),other)
+  assert.ok(aim(s,m,s.enemies,3)<original)
+  assert.ok(aim(s,m,s.enemies,3)<660)
+})
+
 test('no editor calls, cloud writes or restored sessions in the player',()=>{
   for (const file of ['run','observe','input','policy','tactics','timing','lead','browser','sampling']) {
     const src=readFileSync('live/'+file+'.mjs','utf8')

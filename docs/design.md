@@ -90,6 +90,14 @@ v0.7 从实战日志学习炮弹飞行期间的横向位移。估算时间取 38
 
 这是位置预测误差。只有在前后两次都可观察到的目标才进入样本，个体可能有多个观测。不能由此推断真实击杀率或 50 旗成功率。分组样本保存在 `benchmarks/lead-samples.csv`。复训会重算误差与 `benchmarks/lead.json`，可直接与已存结果比较。
 
+### 跳跳僵尸的误差
+
+v1.0 的一局在第 11 轮第 17 波消耗了第 5 路的清理车。回查上一波的炮击，从发射前的横坐标 645 到 391 个逻辑帧后的 481，跳跳僵尸前进了 164 像素。原模型找不到这一类的充足样本，按同类减速状态估计前移 47 像素。瞄准还要兼顾同一区域内的其他敌人。
+
+小规模补训只使用跳跳僵尸的轨迹。训练取自 match08 前 5 轮、match09 前 4 轮和 match10 前 11 轮，另以 match11 前 10 轮和 match13 前 5 轮检查。训练共 330 对观测，检查集 224 对。原表的平均绝对误差为 52.607 像素，按减速状态分组为 13.808 像素，加入位置与最近移动量后为 11.768 像素。用 `python3 scripts/lead.py --pogo` 可从 `benchmarks/pogo-samples.csv` 复算。
+
+这是发现漏防后做的诊断。样本只覆盖能继续追踪、位移满足筛选条件的目标。可选的 `AIM_MODEL=pogo` 还会提高近处跳跳僵尸的瞄准权重，给未减速的目标多留移动余量。位置预测改善无法证明这次漏防一定能避免，也不能计入之前已经开局的成绩。
+
 ### 小鬼落点和炮位
 
 对固定 v1.0 的两局各取前 7 轮，以轮次和对象编号去重。记录到 19 个小鬼的首次进食位置。按 [攻击矩形](https://github.com/wszqkzqk/PvZ-Portable/blob/2493154028b8542a58bc2caed14fda83b1b7c57e/src/Lawn/Zombie.cpp#L202)、[目标判断](https://github.com/wszqkzqk/PvZ-Portable/blob/2493154028b8542a58bc2caed14fda83b1b7c57e/src/Lawn/Zombie.cpp#L6426-L6444) 和 [炮身宽度](https://github.com/wszqkzqk/PvZ-Portable/blob/2493154028b8542a58bc2caed14fda83b1b7c57e/src/Lawn/Plant.cpp#L5137-L5158)，估计攻击框左沿为 `int(impX) + 50`，20 像素宽的攻击框需与炮身重叠至少 20 像素。原始记录见 `benchmarks/imp-positions.csv`。

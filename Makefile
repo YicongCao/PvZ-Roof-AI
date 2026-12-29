@@ -25,6 +25,7 @@ reproduce:
 	$(PYTHON) scripts/experiment.py
 	$(PYTHON) scripts/policy.py
 	$(PYTHON) scripts/lead.py
+	$(PYTHON) scripts/lead.py --pogo
 	cmp benchmarks/paired-results.csv .build/experiments/paired-results.csv
 	cmp benchmarks/experiment.json .build/experiments/experiment.json
 	cmp benchmarks/selected-plan.json .build/experiments/selected-plan.json
@@ -32,3 +33,4 @@ reproduce:
 	cmp benchmarks/policy-results.json .build/policy/policy-results.json
 	cmp benchmarks/policy-test.csv .build/policy/policy-test.csv
 	cmp benchmarks/lead.json .build/lead/lead.json
+	cmp benchmarks/pogo.json .build/lead/pogo.json

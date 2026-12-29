@@ -59,7 +59,10 @@ def bind(row, event, confirmed):
 
 def decisions(folder):
     manifest = json.loads((folder/"run.json").read_text())
-    for name in ("benchmarks/policy-tree.json", "benchmarks/lead.json"):
+    models = ["benchmarks/policy-tree.json", "benchmarks/lead.json"]
+    if manifest.get("aimModel") == "pogo":
+        models.append("benchmarks/pogo.json")
+    for name in models:
         if manifest["sources"][name] != digest(ROOT/name):
             raise ValueError("Model changed since recording")
     model = json.loads((ROOT/"benchmarks/policy-tree.json").read_text())
@@ -97,7 +100,7 @@ def checked(folder):
     report = json.loads((folder/"verification.json").read_text())
     if run["result"] != "goal" or report["updates"] or any(report[k] != v for k, v in run.items()):
         raise ValueError("Expected a completed frozen-policy match")
-    if json.loads((folder/"run.json").read_text())["sources"] != run["sources"]:
+    if any(run.get(k) != v for k, v in json.loads((folder/"run.json").read_text()).items()):
         raise ValueError("Source manifest changed")
     for f in ("decisions.ndjson", "inputs.ndjson", "receipts.ndjson", "observations.ndjson",
               "summary.json", "events.ndjson", "frames.csv"):

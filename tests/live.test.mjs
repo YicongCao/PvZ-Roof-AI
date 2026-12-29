@@ -42,7 +42,8 @@ test('seed selection is bounded across all 25 rounds and changing survivors',()=
     assert.ok(deck.every(n=>Number.isInteger(n)&&n>=0&&n<=47))
     assert.ok(deck.includes(33))
     if(round) {
-      assert.ok([2,14,27,35].every(n=>deck.includes(n)))
+      const defense=round===1||n<2 ? [2,17,20,27] : [2,14,27,35]
+      assert.ok(defense.every(n=>deck.includes(n)))
       if(n<8)assert.ok(deck.includes(34)&&deck.includes(47))
     }
   }
@@ -100,7 +101,8 @@ test('wave-aligned inference runs once and a central pot is mandatory',()=>{
 })
 
 test('visible warning, coffee timing and new round reset',()=>{
-  const s=initial(1),m={}
+  const s=initial(3),m={}
+  s.cards=deckFor(3,{lastBoard:[{type:47},{type:47}]}).map((type,slot)=>({type,slot,active:true}))
   s.sun=200
   s.wave=19
   s.warning=true

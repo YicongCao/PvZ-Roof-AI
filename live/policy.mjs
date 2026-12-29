@@ -46,11 +46,12 @@ export function opening(s) {
   for(const {r,x,mobs,strength,covered} of lanes) {
     if(covered||!mobs.length) continue
     const heavy=mobs.some(e=>e.helmet>500||e.hp>600)
-    if(!strength&&x<395 || x<300 || (heavy&&x<480&&strength<2)) {
+    const armor=mobs.reduce((sum,e)=>sum+e.hp+e.helmet+e.shield,0)
+    if(!strength&&x<395 || x<340 || (heavy&&x<510&&strength<2) || (armor>950&&x<462)) {
       const c=Math.min(5,Math.max(2,Math.floor((x-40)/80)))
       for(let j=c;j>=2;j--) {
         if(cells[r][j].plant)continue
-        for (const type of [17,2,3]) {
+        for (const type of [17,2]) {
           if(slot(type)===undefined)continue
           const a=grow(type,r,j,'emergency')
           if(a)return a
@@ -113,7 +114,7 @@ export function decide(s,m={}) {
   return frost(s,m,b)||pickup(s)||timeCherry(s,m,b)||(s.round===0?opening(s):sustain(s,m,b))
 }
 
-export const version='roof-v0.5'
+export const version='roof-v0.6'
 export function deckFor(round,m={}) {
   return round ? chooseDeck(round,m) : first
 }

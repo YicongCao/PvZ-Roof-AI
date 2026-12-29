@@ -25,6 +25,7 @@ export function before(s,m) {
   m.air=m.air.filter(a=>a.t+420>s.t)
   m.lastBoard=s.plants
   m.lastSun=s.sun
+  m.hasWarning=typeof s.warning==='boolean'
 }
 
 export function onResult(s,a,ok,m) {
@@ -41,12 +42,19 @@ export function onResult(s,a,ok,m) {
 export function chooseDeck(round,m) {
   const tiles=m.lastBoard??[]
   const count=t=>tiles.filter(p=>p.type===t).length
-  const deck=[33,27,2,14,35]
+  // Two instant counters are more useful than an ice/coffee pair against
+  // vehicles before there is an artillery battery.
+  const early=round===1||count(47)<2||m.hasWarning===false
+  const deck=early ? [33,27,2,17,20] : [33,27,2,14,35]
   if(count(47)<8)deck.push(34,47)
   if(count(44)+count(39)<5)deck.push(39)
   if(count(44)<5)deck.push(44)
   if(count(37)<4)deck.push(37)
-  if(round>1&&count(41)<5)deck.push(1,41)
+  if(round>1&&count(41)<5) {
+    if(count(1)+count(41)<5)deck.splice(5,0,1)
+    else deck.push(1)
+    deck.push(41)
+  }
   for(const type of [30,20,17,1,41,34,47,37,39,44,3])if(!deck.includes(type))deck.push(type)
   return deck.slice(0,10)
 }
@@ -69,10 +77,12 @@ function artillery(s,m,foes) {
     const score=side.length+problem.length*3+big.length*4+close.length*6+(vehicle?7:0)
     const mass=battery.length>=6 ? 4 : battery.length>=3 ? 7 : 11
     if(!urgent && score<mass)continue
+    if(battery.length<3 && available.length===1 && !urgent && !problem.length && since<720)continue
     if(!urgent && since<305)continue
     if(urgent && since<160 && nearest>680)continue
     if(!urgent && available.length<2 && score<8)continue
-    const x=nearest<620 ? Math.max(487,Math.round(nearest+5)) : vehicle&&since>500?650:716
+    const x=vehicle && nearest<705 ? Math.max(440,Math.round(nearest-25)) :
+      nearest<620 ? Math.max(487,Math.round(nearest+5)) : 716
     goals.push({r,score,x})
   }
   goals.sort((a,b)=>b.score-a.score)
@@ -112,14 +122,16 @@ export function sustain(s,m,b) {
   }
   function quick(type,r,c,why) {
     if(slot(type)===undefined)return
-    for(const pos of [c,6,7,5,8,4,3,2]) {
+    const options=[...new Set([c,6,7,5,8,4,3,2,1,0])]
+    options.sort((a,b)=>Number(!!cells[r][b].pot)-Number(!!cells[r][a].pot))
+    for(const pos of options) {
       if(!free(r,pos))continue
       const a=grow(type,r,pos,why)
       if(valid(a))return a
     }
   }
   const flying=front.filter(e=>e.type===16&&e.air>0)
-  if(flying.length&&flying[0].x<450) {
+  if(flying.length&&flying[0].x<460) {
     for(const r of order) {
       const a=quick(27,r,6,'air defense')
       if(a)return a
@@ -141,7 +153,8 @@ export function sustain(s,m,b) {
     const blast=land.filter(e=>e.r===r&&e.x<660).length
     if(!heavy&&z.x>=385&&crowd<2&&!danger.has(z.type)&&!z.eat)continue
     const c=Math.max(2, Math.min(7,Math.round(z.x/80)-1))
-    const choices=(crowd>=3||giant)?[2,20,17]:blast>=2||z.x<355?[20,17,2]:[17,20,2]
+    const choices=z.type===12 ? (z.x<525?[20,2,17]:[17,2,20]) :
+      (crowd>=3||giant)?[2,20,17]:blast>=2||z.x<355?[20,17,2]:[17,20,2]
     for(const type of choices) {
       if(slot(type)===undefined || s.t-(m.recent[2]??-500)<112 || s.t-(m.recent[20]??-500)<110)continue
       if(type===20) {
@@ -159,6 +172,7 @@ export function sustain(s,m,b) {
       } else {
         if(z.x<390)continue
         for(const j of [c-1,c,c+1]) {
+          if(j<0||j>8)continue
           if(!free(r,j)||Math.abs(z.x-(80+j*80))>140)continue
           const a=grow(17,r,j,'intercept')
           if(valid(a))return a
@@ -168,6 +182,7 @@ export function sustain(s,m,b) {
   }
   // Restore a pot before spending a card on the top layer.
   if(s.wave===19 && s.sun<245 && s.cards.some(c=>c.type===14))return
+  if(flying.length && s.sun<200 && s.cards.some(k=>k.type===27))return
   for(const c of [0,1,2,3,4,5])for(const r of order) {
     if(cells[r][c].pot || land.some(e=>e.r===r&&e.x<c*80+140))continue
     const a=place(33,r,c,'restore base')
@@ -180,7 +195,8 @@ export function sustain(s,m,b) {
   }
   for(const [r,c] of protectedCells) {
     const v=cells[r][c]
-    if(v.plant?.type===37||slot(37)===undefined||(c===2&&cells[r][3].plant?.type!==44))continue
+    if(v.plant?.type===37||slot(37)===undefined||!cells[r][3].plant)continue
+    if(c===2&&(cells[r][3].plant?.type!==44||count(47)<1))continue
     const a=v.plant?canShovel(v.plant)&&shovel(v.plant):grow(37,r,c,'protect from above')
     if(valid(a))return a
   }
@@ -227,7 +243,7 @@ export function sustain(s,m,b) {
       if(valid(a))return a
     }
   }
-  if(s.sun>=375||count(47)>=6) {
+  if(s.sun>=375&&count(47)>=5||count(47)>=6&&s.sun>=250) {
     const a=shield()
     if(a)return a
   }

@@ -106,7 +106,8 @@ def main():
     record = json.loads((ROOT/"benchmarks/wasm.json").read_text())
     final = record["rows"][-1]["flags"]
     stats = "".join(f"<div><b>{n}</b>{s}</div>" for n, s in [
-        (50, "目标旗数"), (final, "收录录像旗数"), (25, "目标轮数"), (500, "目标波数")])
+        (final, "实机完成旗数"), (record["film"]["decks"], "轮选卡"),
+        (record["film"]["waves"], "波进攻"), (record["film"]["confirmed"].get("fire", 0), "次确认开炮")])
     result = f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">

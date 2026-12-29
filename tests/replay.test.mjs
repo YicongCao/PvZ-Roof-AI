@@ -38,10 +38,31 @@ test('every included film chapter maps to a real flag and measured board state',
     assert.ok(p.videoMs<original.film.duration*1000)
     assert.ok(p.mowers>=0&&p.mowers<=5)
     assert.ok(p.iceMelons>=0&&p.iceMelons<=5)
-    assert.ok(p.cannons>=0&&p.cannons<=8)
+    const ceiling=['ten','guarded'].includes(original.film.formation)?10:8
+    assert.ok(p.cannons>=0&&p.cannons<=ceiling)
     assert.ok(p.fired>=p.predicted&&p.fired<=p.confirmed&&p.confirmed<=p.attempts)
     assert.ok(p.sampleLagMs>=0)
   }
+})
+
+test('the film seek list includes all and only confirmed interactions on the board',()=>{
+  const {film,moves,details}=JSON.parse(readFileSync('benchmarks/wasm.json','utf8'))
+  let previous=0
+  for(const m of moves){
+    assert.ok(previous<=m.ms&&m.ack>=m.ms&&m.ack<=film.elapsedMs)
+    previous=m.ack
+    assert.ok(['plant','shovel','fire'].includes(m.kind))
+    if(m.kind==='fire'){
+      assert.ok(m.target>=0&&m.target<5)
+      assert.ok(m.x>=0&&m.x<800)
+      if(['ten','guarded'].includes(film.formation)&&!film.updates.length)
+        assert.ok(m.staticX>=0&&m.staticX<800)
+    }
+  }
+  for(const k of ['plant','fire','shovel'])
+    assert.equal(moves.filter(m=>m.kind===k).length,film.confirmed[k]??0)
+  assert.equal(details.reduce((sum,r)=>sum+r.fired,0),film.confirmed.fire??0)
+  assert.equal(moves.filter(m=>m.why==='timing tree').length,film.timingTree.confirmed)
 })
 
 test('five real and portable samples',()=>{

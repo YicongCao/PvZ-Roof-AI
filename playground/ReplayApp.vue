@@ -125,7 +125,7 @@ function keydown(e:KeyboardEvent) {
 function visibility(){if(document.hidden)stop()}
 onMounted(()=>{
   loadDemo('0')
-  if(location.hash==='#movie')show('movie')
+  if(location.hash==='#movie'||document.documentElement.dataset.film==='preview')show('movie')
   window.addEventListener('keydown',keydown)
   document.addEventListener('visibilitychange',visibility)
 })
@@ -263,7 +263,7 @@ onBeforeUnmount(()=>{
           <p>训练集选出 10.5 秒。在独立测试中，与 13 秒相比，12 局更久、42 局持平、10 局更短。两者平均差约 0.011 秒。</p>
           <h3>第 9 秒决策树</h3>
           <p>另用 256 个种子训练，再用 128 个种子测试。决策树平均存活 {{ tree.seconds.tree.toFixed(3) }} 秒，同批训练的固定策略（{{tree.fixedTick/100}} 秒）为 {{ tree.seconds.fixed.toFixed(3) }} 秒。决策树 {{tree.treeVsFixed.wins}} 胜、{{tree.treeVsFixed.ties}} 平、{{tree.treeVsFixed.losses}} 负。</p>
-          <p>两次实验都只测试固定位置的一次投放，未评测从零开局的 50 旗目标。</p>
+          <p>两次模拟实验只测试固定位置的一次投放。完整的 WASM 对局见「实机录像」。</p>
         </template>
         <template v-else-if="modal==='witness' && report">
           <h2>Garden Hub 访客局 · 屋顶</h2>

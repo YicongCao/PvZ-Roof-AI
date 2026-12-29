@@ -173,7 +173,7 @@ if __name__ == "__main__":
         print(f"Garden Hub  {url}", flush=True)
         print("在终端按 Ctrl+C 停止本机对照。", flush=True)
         if args.open:
-            webbrowser.open(url)
+            webbrowser.open(url + ("#movie" if http.film else ""))
         try:
             http.serve_forever()
         except KeyboardInterrupt:

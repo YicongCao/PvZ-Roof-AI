@@ -1,12 +1,15 @@
 PYTHON ?= python3
 
-.PHONY: build serve test live-install reproduce report browser-test
+.PHONY: build serve test live-install reproduce report browser-test preview
 
 build:
 	$(PYTHON) scripts/frontend.py
 
 report:
 	$(PYTHON) scripts/report.py
+
+preview: build
+	$(PYTHON) scripts/preview.py
 
 serve:
 	$(PYTHON) scripts/serve.py --open

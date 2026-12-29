@@ -155,8 +155,30 @@ try {
         await page.getByLabel('定位旗数或策略动作').selectOption('flags')
       }
       await page.locator('.chapters button').first().click()
-      await page.locator('video').evaluate(v=>v.play())
+      await by('播放录像').click()
       await page.waitForFunction(()=>document.querySelector('video')?.currentTime>0.22)
+      await page.getByLabel('相对实机速度').selectOption('1')
+      await page.waitForFunction(()=>document.querySelector('video')?.playbackRate===0.2)
+      await by('暂停录像').click()
+      await by('看结算').click()
+      await page.waitForFunction(t=>{
+        const v=document.querySelector('video')
+        return v&&!v.seeking&&v.paused&&!v.controls&&v.currentTime>t&&v.duration-v.currentTime<.30
+      },last.ms/5000)
+      await view('finish')
+      if(await by('切换录像全屏').count()){
+        await by('切换录像全屏').click()
+        await page.waitForFunction(()=>document.fullscreenElement)
+        await by('切换录像全屏').click()
+        await page.waitForFunction(()=>!document.fullscreenElement)
+      }
+      await resized(390,844)
+      assert.ok(await page.locator('dialog').evaluate(d=>d.scrollWidth<=d.clientWidth))
+      await view('movie-mobile')
+      await resized(1430,920)
+      await page.locator('.chapters button').first().click()
+      await by('播放录像').click()
+      await by('暂停录像').waitFor()
       await page.keyboard.press('Escape')
       await page.waitForFunction(()=>document.querySelector('video')?.paused)
       console.log('Native H.264 decode, seek to final flag and pause on close OK')
@@ -166,6 +188,17 @@ try {
     console.log('No local movie on this checkout; tested chapter-only viewer')
   }
   console.log('On-demand native comparison OK')
+  if(existsSync('dist/local/index.html') && readFileSync('dist/local/index.html','utf8').includes(record.film.sha256)){
+    await page.goto(localFile('dist/local/index.html'))
+    await page.locator('video').waitFor()
+    await page.waitForFunction(()=>document.querySelector('video')?.readyState>=2)
+    assert.equal(await page.locator('video').evaluate(v=>v.videoWidth),896)
+    await by('看结算').click()
+    await page.waitForFunction(()=>document.querySelector('video')?.seeking===false)
+    assert.equal(await page.locator('.run-actions b').textContent(),last.flags+' / '+last.flags+' 旗')
+    await view('preview')
+    console.log('Portable preview launch and seek OK')
+  }
   if(existsSync('dist/design.html')) {
     await page.goto(localFile('dist/design.html'))
     assert.equal(await page.locator('nav a').count(),await page.locator('article h2').count())

@@ -230,6 +230,20 @@ class Timeline(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"Non-monotone"):
                 footage.check_event_times(self.folder,[a,b])
 
+    def test_a_legacy_wave_and_action_must_share_the_exact_observation(self):
+        req = dict(ms=999, t=417823, seq=22637, round=17, wave=9, sun=7265, sent=True,
+                   action=dict(kind="plant",type=17,r=0,c=7))
+        event = dict(kind="act", **req)
+        wave = dict(kind="wave",ms=1000,t=417823,round=17,wave=9,sun=7265,flags=34)
+        (self.folder/"inputs.ndjson").write_text(json.dumps(req)+"\n")
+        (self.folder/"observations.ndjson").write_text(json.dumps(dict(req,flags=34))+"\n")
+        footage.check_event_times(self.folder,[wave,event])
+        for a,b in [(wave | {"ms":1001},event),(wave,event | {"seq":1}),
+                    (wave | {"kind":"flag"},event),(wave | {"sun":7250},event),
+                    (wave | {"flags":33},event),(wave,event | {"sent":False})]:
+            with self.assertRaisesRegex(ValueError,"Non-monotone"):
+                footage.check_event_times(self.folder,[a,b])
+
     def test_strategy_index_requires_observed_actions(self):
         inputs = [
             dict(seq=1,ms=1,sent=True,action=dict(kind="collect")),

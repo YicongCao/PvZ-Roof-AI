@@ -51,16 +51,23 @@ def check_event_times(folder, events):
     for a, b in pairwise(events):
         if a["ms"] <= b["ms"]:
             continue
-        # In old recordings 'opening' was stamped after the opening checks,
-        # whereas action 0 retained the clock of the shared observation.
-        # Only this pair can straddle a millisecond. Confirm the common
-        # frame with both original streams. Never adjust capture/flag times.
+        # Older recorders timestamped a progress message on emission,
+        # whereas commands kept the time of the shared observation. Check
+        # both original streams. Never adjust capture or flag times.
         if (a["kind"] == "opening" and b["kind"] == "act" and b["seq"] == 0
                 and a["ms"] == b["ms"]+1 and a.get("t") == b["t"]):
             obs = next(lines(folder/"observations.ndjson"))
             first = next(lines(folder/"inputs.ndjson"))
             if (all(obs[k] == first[k] == b[k] for k in ("ms","t","seq","round","wave","sun"))
                     and first["action"] == b["action"] and not obs["round"] and not obs["wave"]):
+                continue
+        if (a["kind"] == "wave" and b["kind"] == "act" and a["ms"] == b["ms"]+1
+                and a.get("t") is not None and a["t"] == b["t"]):
+            obs = next((o for o in lines(folder/"observations.ndjson") if o["seq"] == b["seq"]), None)
+            req = next((r for r in lines(folder/"inputs.ndjson") if r["seq"] == b["seq"]), None)
+            if (obs and req and b == dict(kind="act", **req)
+                    and all(obs[k] == req[k] for k in ("ms", "seq", "t", "round", "wave", "sun"))
+                    and all(obs[k] == a[k] for k in ("t", "round", "wave", "sun", "flags"))):
                 continue
         raise ValueError("Non-monotone event times")
 

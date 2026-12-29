@@ -75,18 +75,18 @@ try {
     const quiet=sampling(windowState,s,ms)
     if(quiet!==progressOnly) {
       progressOnly=quiet
-      log(quiet?'suspend-snapshots':'resume-snapshots',{round:s.round,wave:s.wave})
+      log(quiet?'suspend-snapshots':'resume-snapshots',{ms,round:s.round,wave:s.wave})
     }
     if(s.flags>=0&&s.flags!==highest) {
       if(s.flags!==highest+1)throw Error('Incomplete or non-monotone flag sequence '+highest+' to '+s.flags)
       highest=s.flags
-      log('flag',{flags:s.flags,round:s.round,wave:s.wave,scene:s.scene})
+      log('flag',{ms,flags:s.flags,round:s.round,wave:s.wave,scene:s.scene})
       if(highest===target){final='goal';break}
     }
     if(lastWave!==s.wave||lastStage!==s.round) {
       lastWave=s.wave
       lastStage=s.round
-      log('wave',{round:s.round,wave:s.wave,flags:s.flags,sun:s.sun,t:s.t})
+      log('wave',{ms,round:s.round,wave:s.wave,flags:s.flags,sun:s.sun,t:s.t})
       lastProgress=ms
     }
     if(s.scene===2 && s.round>lastRound) {

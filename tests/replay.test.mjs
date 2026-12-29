@@ -19,6 +19,31 @@ const demos=JSON.parse(raw.slice(raw.indexOf('=')+1))
 const deserialize=i=>JSON.parse(gunzipSync(Buffer.from(demos[i].data,'base64')).toString('utf8'))
 const pair=deserialize(0),tree=deserialize(1),wall=deserialize(2)
 
+test('every included film chapter maps to a real flag and measured board state',()=>{
+  const original=JSON.parse(readFileSync('benchmarks/wasm.json','utf8'))
+  const data=parseWitness(original)
+  const flags=data.rows.filter((r,i)=>i===0||r.flags!==data.rows[i-1].flags)
+  const totals=flags.at(-1).flags
+  assert.equal(totals,original.film.decks*2)
+  assert.equal(original.film.waves,totals*10)
+  assert.equal(original.film.speed,5)
+  assert.equal(original.film.fps,30)
+  assert.match(original.film.sha256,/^[0-9a-f]{64}$/)
+  assert.deepEqual(flags.map(r=>r.flags),Array.from({length:totals+1},(_,i)=>i))
+  assert.equal(original.details.length,totals)
+  for(const [i,p] of original.details.entries()) {
+    assert.equal(p.flags,i+1)
+    assert.equal(p.wallMs,flags[i+1].ms)
+    assert.equal(p.videoMs,Math.round(p.wallMs/5))
+    assert.ok(p.videoMs<original.film.duration*1000)
+    assert.ok(p.mowers>=0&&p.mowers<=5)
+    assert.ok(p.iceMelons>=0&&p.iceMelons<=5)
+    assert.ok(p.cannons>=0&&p.cannons<=8)
+    assert.ok(p.fired>=p.predicted&&p.fired<=p.confirmed&&p.confirmed<=p.attempts)
+    assert.ok(p.sampleLagMs>=0)
+  }
+})
+
 test('five real and portable samples',()=>{
   assert.deepEqual(demos.map(d=>d.seed),[1,417,2,97,32])
   for(const i of demos.keys()){

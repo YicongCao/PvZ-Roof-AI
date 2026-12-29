@@ -20,6 +20,7 @@ const current=computed(()=>{
   return rows[0]
 })
 const chapter=computed(()=>current.value.flags)
+const checkpoint=computed(()=>wasm.details[chapter.value-1])
 const fmt=(s:number)=>{
   const sec=Math.floor(s)
   const h=Math.floor(sec/3600)
@@ -94,6 +95,14 @@ onBeforeUnmount(release)
           <b>{{chapter}} / {{flags}} 旗</b>
           <button type="button" @click="seek(entries[chapter+1].ms/5000)" :disabled="chapter>=flags">下一旗</button>
         </div>
+        <div v-if="checkpoint" class="at-flag" :title="'取自结算前 '+checkpoint.sampleLagMs+' 毫秒的观察'">
+          <strong>第 {{chapter}} 旗结算前</strong>
+          <span>阳光 <b>{{checkpoint.sun}}</b></span>
+          <span>冰瓜 <b>{{checkpoint.iceMelons}}</b></span>
+          <span>加农炮 <b>{{checkpoint.cannons}}</b></span>
+          <span>清理车 <b>{{checkpoint.mowers}}</b></span>
+          <span>本旗开炮 <b>{{checkpoint.fired}}</b> 次</span>
+        </div>
       </div>
       <div class="film-right">
         <div class="chapters" ref="list" aria-label="对局章节">
@@ -119,6 +128,8 @@ video{background:#122830;border-radius:9px;width:100%;display:block;max-height:5
 .movie-timing time,.chapters time{font-variant-numeric:tabular-nums;color:#526969}
 .run-actions button,.save-log{font-size:13px;height:34px;padding:0 11px}
 .run-actions button{background:#edf5f2}
+.at-flag{display:flex;flex-wrap:wrap;gap:6px 15px;font-size:12px;color:#42635d;padding-top:10px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.at-flag strong,.at-flag b{color:#173d38}
 input[type=range]{display:block;cursor:pointer;width:100%;margin:0;accent-color:#097260}
 .film-right{display:flex;flex-direction:column;gap:14px}
 .chapters{overflow:auto;max-height:min(36vh,230px);padding:4px;background:#f3f7f6;border-radius:10px}

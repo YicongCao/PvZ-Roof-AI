@@ -8,6 +8,7 @@ import tempfile
 
 from dependencies import ROOT
 from footage import digest, verify, witness
+from review import rows, write_csv
 
 INDEX = ROOT / "benchmarks" / "wasm.json"
 VIDEOS = ROOT / "Videos"
@@ -29,9 +30,11 @@ def write_index(folder):
             digest(folder / "decisions.ndjson") != index["sha256"]["decisions.ndjson"]):
         raise ValueError("Decision log changed")
     data = witness(events)
+    records = rows(folder)
     if data != json.loads((folder / "checkpoints.json").read_text()):
         raise ValueError("Mismatched checkpoint record")
-    if len(flags) != len(index["videoFlagMs"]) or index["waves"] != index["highest"]*10:
+    if (len(flags) != len(index["videoFlagMs"]) or index["waves"] != index["highest"]*10
+            or len(records) != index["highest"]):
         raise ValueError("Unexpected checkpoint count")
 
     src = folder / name
@@ -53,8 +56,11 @@ def write_index(folder):
         "decks": index["decks"], "waves": index["waves"], "issued": index["issued"],
         "confirmed": index["confirmed"], "timingTree": index["timingTree"], **run["stats"],
     }
+    data["details"] = records
     INDEX.parent.mkdir(exist_ok=True)
     INDEX.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False)+"\n")
+    with INDEX.with_name("wasm-flags.csv").open("w", newline="", encoding="utf-8") as f:
+        write_csv(records, f)
     print(dest)
     print(INDEX)
 

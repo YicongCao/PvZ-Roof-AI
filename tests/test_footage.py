@@ -79,6 +79,19 @@ class PolicyEvidence(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "history"):
             evidence.lead_distance(200,enemy,track,table)
 
+    def test_aim_and_slope_of_an_intercept_are_recomputed(self):
+        enemy = dict(type=18, key=123, x=345, r=0, frozen=False, eat=False,
+                     object=True, chilled=True)
+        state = dict(t=400,enemies=[enemy],aimTracks=[[123,[[300,371],[400,345]]]])
+        shot = dict(target=0,rescue=123,x=340,y=130)
+        self.assertEqual(evidence.targets_for(state,shot,True,{"pogo":{"18/1":68}}),{340})
+        self.assertEqual(evidence.stationary_targets(state,shot,True),{408})
+        with self.assertRaisesRegex(ValueError,"intercept"):
+            evidence.stationary_targets(state,shot | dict(y=110),True)
+        enemy["object"] = False
+        with self.assertRaisesRegex(ValueError,"intercept"):
+            evidence.stationary_targets(state,shot,True)
+
     def test_guard_shots_keep_the_forward_gun_in_range(self):
         state = dict(plants=[dict(r=1,c=5,type=47)], enemies=[
             dict(type=2, hp=270, helmet=134, shield=0, eat=False, r=1, x=574),

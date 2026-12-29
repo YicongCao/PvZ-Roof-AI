@@ -1,6 +1,6 @@
 // Roof survival controller. Coordinates are zero-based, time is in game ticks.
 // It never calls the game's editor. The caller executes at most one intent per observation.
-import {aim,track} from './lead.mjs'
+import {aim,track,project} from './lead.mjs'
 const order=[1,3,2,0,4]
 // The eight-cannon formations use 30 tiles. The rear layout trades more
 // exposed income for moving the five forward guns away from some imps.
@@ -61,7 +61,7 @@ export function onResult(s,a,ok,m) {
     m.failed[key(a)]=s.t+(a.kind==='plant'&&a.type===33?400:85)
     return
   }
-  if(a.kind==='fire')m.air.push({x:a.x,r:a.target,t:s.t})
+  if(a.kind==='fire')m.air.push({x:a.x,r:a.target,t:s.t,rescue:a.rescue})
   if(a.kind==='fire'&&a.pair)m.covered.add(a.target)
   if(a.kind==='plant'&&[2,17,20].includes(a.type))m.recent['lane'+a.r]=s.t
   if(a.kind==='plant'||a.kind==='fire')m.recent[a.type??47]=s.t
@@ -98,6 +98,37 @@ function flagInRange(side,followUp=false) {
     if(e.frozen)return e.x<=764
     return e.x<=(danger.has(e.type)?792:followUp?728:756)
   })
+}
+
+// A pogo can cross the entire battery while the next wave is still
+// outside. Reserve a direct interception for this one close-range case.
+export function interceptPogo(s,m,b) {
+  if(m.formation!=='ten'||!m.pogo)return
+  const threats=s.enemies.filter(e=>e.type===18&&e.object&&e.x<=490&&e.x>0&&!e.frozen)
+    .sort((a,b)=>a.x-b.x)
+  for(const e of threats) {
+    const r=e.r
+    if(s.t-(m.recent['lane'+r]??-500)<155||m.air.some(a=>a.rescue===e.key))continue
+    if(s.plants.some(p=>p.r===r&&p.type===20))continue
+    if(b.slot(20)!==undefined) {
+      const candidates=[7,8,6,5,4,3,2,1,0].filter(c=>!b.cells[r][c].plant)
+      candidates.sort((i,j)=>Number(!!b.cells[r][j].pot)-Number(!!b.cells[r][i].pot))
+      for(const c of candidates) {
+        if(!b.cells[r][c].pot&&s.sun<150)continue
+        const a=b.grow(20,r,c,'open lane')
+        if(a&&!(m.failed[key(a)]>s.t))return a
+      }
+    }
+    if(e.x<90||e.hp<90&&s.mowers.some(v=>v.r===r&&v.state===1))continue
+    const lead=project(s,e,m)+(e.chilled?0:55)
+    const x=Math.max(88,4*Math.round((e.x+64-lead)/4))
+    // The roof row is looked up at click X minus 47. Follow the slope.
+    const y=110+85*r+20*Math.max(0,4-Math.floor((x-87)/80))
+    const ready=s.plants.filter(p=>p.type===47&&p.state===37&&
+      !(m.failed[key({kind:'fire',r:p.r,c:p.c})]>s.t))
+    const gun=ready.find(p=>Math.hypot(x-90-80*p.c,y-105-85*p.r-20*(5-p.c))>=103)
+    if(gun)return {kind:'fire',r:gun.r,c:gun.c,x,y,target:r,why:'predicted impact',rescue:e.key}
+  }
 }
 
 export function pairedShot(s,m,b) {

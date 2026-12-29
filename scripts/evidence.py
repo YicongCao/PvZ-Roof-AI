@@ -43,6 +43,20 @@ def lead_distance(t, e, track, table):
 
 def targets_for(state, a, pogo, tables):
     row = a["target"]
+    if "rescue" in a:
+        side = [e for e in state["enemies"] if e["key"] == a["rescue"] and e["type"] == 18
+                and e["object"] and not e["frozen"] and e["r"] == row and 90 <= e["x"] <= 490]
+        if (not pogo or row not in range(5) or len(side) != 1 or a.get("pair") or a.get("guard")
+                or a["x"] not in range(88, 557, 4)
+                or a["y"] != 110+85*row+20*max(0,4-(a["x"]-87)//80)):
+            raise ValueError("Invalid pogo intercept")
+        enemy, = side
+        lead = 0 if enemy["chilled"] else 55
+        if tables is not None:
+            if len(state["aimTracks"]) != 1 or state["aimTracks"][0][0] != enemy["key"]:
+                raise ValueError("Missing pogo history")
+            lead += lead_distance(state["t"],enemy,state["aimTracks"][0][1],tables["pogo"])
+        return {max(88,4*math.floor((enemy["x"]+64-lead)/4+0.5))}
     if row not in (1, 3) or a["x"] not in range(460, 777, 4):
         raise ValueError("Invalid cannon target")
     side = [e for e in state["enemies"]

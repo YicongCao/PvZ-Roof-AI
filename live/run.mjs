@@ -134,7 +134,7 @@ try {
       if(a?.kind==='fire') {
         // Retain only the short, already observed tracks used for this shot.
         output.aimAge=s.t-policyState.since
-        output.aimTracks=s.enemies.filter(e=>Math.abs(a.target-e.r)<=1&&e.x>=410&&
+        output.aimTracks=s.enemies.filter(e=>a.rescue!=null?e.key===a.rescue:Math.abs(a.target-e.r)<=1&&e.x>=410&&
           e.type!==20&&e.type!==24).map(e=>[e.key,policyState.history.get(e.key).map(p=>[p.t,p.x])])
       }
       emit('observations',output)

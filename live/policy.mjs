@@ -1,4 +1,4 @@
-import {before,chooseDeck,sustain,frost,formation,airDefense,pairedShot} from './tactics.mjs'
+import {before,chooseDeck,sustain,frost,formation,airDefense,pairedShot,interceptPogo} from './tactics.mjs'
 export {onResult} from './tactics.mjs'
 import {consider,timeCherry} from './timing.mjs'
 export const first=[1,33,32,34,39,44,17,4,2,41]
@@ -117,7 +117,7 @@ export function decide(s,m={}) {
   consider(s,m)
   if(s.cursor!==0)return {kind:'clear'}
   const b=board(s)
-  const a=airDefense(s,m,b)||frost(s,m,b)||pairedShot(s,m,b)||pickup(s)||
+  const a=airDefense(s,m,b)||frost(s,m,b)||interceptPogo(s,m,b)||pairedShot(s,m,b)||pickup(s)||
     timeCherry(s,m,b)||(s.round===0?opening(s,m):sustain(s,m,b))
   // Preserve instant answers while repairing the ten-cannon formation.
   // Starting a new income plant, defending a lane and replacing a bitten
@@ -138,7 +138,7 @@ export function planted(s,a,sent) {
     s.plants.some(p=>p.type===a.type&&p.r===a.r&&p.c===a.c))
 }
 
-export const version='roof-v1.9'
+export const version='roof-v1.10'
 export function deckFor(round,m={}) {
   return round ? chooseDeck(round,m) : first
 }

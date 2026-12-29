@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {decide,deckFor,price,board,onResult,planted} from '../live/policy.mjs'
 import {consider,predict,timeCherry} from '../live/timing.mjs'
-import {before,frost,sustain,formation,pairedShot,repairBite} from '../live/tactics.mjs'
+import {before,frost,sustain,formation,pairedShot,repairBite,interceptPogo} from '../live/tactics.mjs'
 import {observe} from '../live/observe.mjs'
 import {track,project,aim} from '../live/lead.mjs'
 import {sampling} from '../live/sampling.mjs'
@@ -127,6 +127,25 @@ test('ten-cannon pairs separate lanes, use ready guns and reset on a new wave',(
   s.enemies=[]
   s.t+=300
   assert.equal(pairedShot(s,m,b),undefined)
+})
+
+test('intercept a pogo behind the usual targeting limit using the sloped roof row',()=>{
+  const s=initial(8),m={formation:'ten',pogo:true}
+  s.wave=19
+  s.sun=6100
+  s.mowers=[{state:1,r:0}]
+  s.cards=[33,20].map((type,slot)=>({type,slot,active:type===33}))
+  s.plants.push({type:47,r:3,c:0,state:37},{type:47,r:1,c:5,state:37})
+  s.enemies=[{...mob(0,345,18),key:123,chilled:true,object:true,hp:420}]
+  const a=decide(s,m)
+  assert.deepEqual([a.kind,a.rescue,a.target,a.x,a.y],['fire',123,0,340,130])
+  onResult(s,a,true,m)
+  assert.notEqual(decide(s,m)?.kind,'fire')
+  m.air=[]
+  s.cards[1].active=true
+  assert.equal(decide(s,m).type,20)
+  s.enemies[0].object=false
+  assert.equal(interceptPogo(s,m,board(s)),undefined)
 })
 
 test('a frozen flag bearer beyond the damage boundary does not use both guns',()=>{

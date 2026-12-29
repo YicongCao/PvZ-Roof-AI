@@ -115,7 +115,15 @@ def targets_for(state, a, pogo, tables):
         # Sparse snapshots do not always identify the first observed tick of
         # a wave. Count a change only if neither legal clamp explains the aim.
         floors = (640, 720) if "aimAge" not in state else (720 if state["aimAge"] <= 230 else 640,)
-        return {min(764, max(floor, target)) for floor in floors}
+        limit = 764
+        if "limit" in a:
+            fast = [e["x"] for e in side if e["type"] == 18 and e["object"]
+                    and not e["chilled"] and not e["frozen"]]
+            if pogo and fast:
+                limit = max(680,min(720,4*math.floor((min(fast)-56)/4)))
+            if limit != a["limit"]:
+                raise ValueError("Invalid pogo aim bound")
+        return {min(limit, max(floor, target)) for floor in floors}
     return {target}
 
 

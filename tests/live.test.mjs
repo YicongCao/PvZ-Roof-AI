@@ -148,6 +148,21 @@ test('intercept a pogo behind the usual targeting limit using the sloped roof ro
   assert.equal(interceptPogo(s,m,board(s)),undefined)
 })
 
+test('an approaching pogo changes the first pair without moving the other side',()=>{
+  const s=initial(13),m={formation:'ten',pogo:true}
+  s.wave=16
+  for(const [r,c] of formation('ten').launchers)s.plants.push({type:47,r,c,state:37})
+  s.enemies=[{...mob(0,753.3,18),object:true,key:1}, {...mob(1,789,32),key:2},
+    {...mob(4,786,12),key:3}]
+  before(s,m)
+  s.t+=105
+  const a=pairedShot(s,m,board(s))
+  assert.deepEqual([a.target,a.x,a.limit],[1,696,696])
+  onResult(s,a,true,m)
+  const other=pairedShot(s,m,board(s))
+  assert.deepEqual([other.target,other.limit],[3,764])
+})
+
 test('a frozen flag bearer beyond the damage boundary does not use both guns',()=>{
   const s=initial(5),m={formation:'ten'}
   s.wave=20

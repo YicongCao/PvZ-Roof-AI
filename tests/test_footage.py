@@ -92,6 +92,16 @@ class PolicyEvidence(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"intercept"):
             evidence.stationary_targets(state,shot,True)
 
+    def test_paired_pogo_bound_is_derived_from_observed_positions(self):
+        enemy = dict(type=18, x=753.3, r=0, object=True, hp=500, helmet=0, shield=0,
+                     chilled=False, frozen=False)
+        state = dict(enemies=[enemy],aimAge=110)
+        shot = dict(target=1,x=696,pair=True,limit=696)
+        self.assertEqual(evidence.stationary_targets(state,shot,True),{696})
+        with self.assertRaisesRegex(ValueError,"aim bound"):
+            evidence.stationary_targets(state, shot | dict(limit=720), True)
+        self.assertEqual(evidence.stationary_targets(state, shot | dict(limit=764), False),{764})
+
     def test_guard_shots_keep_the_forward_gun_in_range(self):
         state = dict(plants=[dict(r=1,c=5,type=47)], enemies=[
             dict(type=2, hp=270, helmet=134, shield=0, eat=False, r=1, x=574),

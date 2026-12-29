@@ -147,9 +147,15 @@ export function pairedShot(s,m,b) {
     const side=s.enemies.filter(e=>e.x>=410&&Math.abs(e.r-r)<=1&&e.type!==20&&e.type!==24)
     if(!side.length)continue
     if(s.wave%10===0&&!flagInRange(side))continue
-    const x=Math.min(764,Math.max(age<=230?720:640,aim(s,m,side,r)))
+    const projected=Math.min(764,Math.max(age<=230?720:640,aim(s,m,side,r)))
+    // Keep a fast pogo at the outer edge of the three-lane blast
+    // in reach, instead of centering the shot on the crowd behind it.
+    const pogo=side.filter(e=>e.type===18&&e.object&&!e.chilled&&!e.frozen)
+    const limit=m.pogo&&pogo.length?Math.max(680,Math.min(720,
+      4*Math.floor((Math.min(...pogo.map(e=>e.x))-56)/4))):764
+    const x=Math.min(limit,projected)
     const gun=ready.find(p=>p.c===(r===1?0:5))??ready[0]
-    return {kind:'fire',r:gun.r,c:gun.c,x,y:110+85*r,target:r,why:'predicted impact',pair:true}
+    return {kind:'fire',r:gun.r,c:gun.c,x,y:110+85*r,target:r,why:'predicted impact',pair:true,limit}
   }
 }
 
@@ -439,7 +445,9 @@ export function sustain(s,m,b) {
     if(a)return a
   }
   const reserve=m.formation==='ten'?7:6
-  if(s.sun>125)for(const r of order) {
+  // Pots in front of lanes one and five give pogo zombies an early
+  // opportunity to jump above a blast aimed at the neighboring lane.
+  if(s.sun>125)for(const r of m.formation==='ten'?[2,1,3]:order) {
     if(cells[r][reserve].pot||land.some(e=>e.r===r&&e.x<650))continue
     const a=place(33,r,reserve,'reserve tile')
     if(valid(a))return a

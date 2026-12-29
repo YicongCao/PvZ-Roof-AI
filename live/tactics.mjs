@@ -359,7 +359,11 @@ export function sustain(s,m,b) {
     const heavy=giant||z.type===12
     const impact=m.air.some(a=>Math.abs(r-a.r)<=1&&Math.abs(z.x+28-a.x)<110)
     const forward=cells[r][5].plant?.type===47&&cells[r][5].plant.c===5
-    const limit=heavy ? 625 : forward ? 585 : danger.has(z.type)?565:450
+    // A group about to vault an occupied eighth column can land on
+    // the gun before another volley. Use the pot while it is in range.
+    const vault=forward&&z.type===3&&cells[r][7].pot&&!z.frozen&&
+      (z.phase===11||z.phase===12)&&!s.plants.some(p=>p.type===47&&p.state===37)
+    const limit=vault?708:heavy?625:forward?585:danger.has(z.type)?565:450
     if(z.x>limit || (impact && !giant && z.x>530))continue
     if(!heavy&&z.type!==24&&!danger.has(z.type)&&z.hp+z.helmet+z.shield<160&&z.x>300)continue
     const crowd=land.filter(e=>Math.abs(e.r-r)<2&&Math.abs(e.x-z.x)<135).length
@@ -475,9 +479,10 @@ export function sustain(s,m,b) {
     if(a)return a
   }
   const reserve=isTen(m)?7:6
-  // Pots in front of lanes one and five give pogo zombies an early
-  // opportunity to jump above a blast aimed at the neighboring lane.
-  if(s.sun>125)for(const r of isTen(m)?[2,1,3]:order) {
+  // Only the central lane is covered by both halves of a volley.
+  // Keep one vacant pot here for a blover or freeze. Allow temporary
+  // pots in any lane when an actual counter is needed.
+  if(s.sun>125)for(const r of isTen(m)?[2]:order) {
     if(cells[r][reserve].pot||land.some(e=>e.r===r&&e.x<650))continue
     const a=place(33,r,reserve,'reserve tile')
     if(valid(a))return a

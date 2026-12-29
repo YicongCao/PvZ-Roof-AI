@@ -92,6 +92,7 @@ test('each formation can fill its footprint without overlapping cells',()=>{
       s.t+=100
     }
     const b=board(s)
+    if(front===5)assert.deepEqual(b.cells.filter(r=>r[7].pot).map(r=>r[7].r),[2])
     assert.deepEqual([47,44,41,37,30].map(b.count),front===5?[10,5,6,4,15]:[8,5,5,4,14])
     for(const [r,c] of plan.launchers)assert.equal(b.cells[r][c].plant.type,47)
     for(const r of b.cells) {
@@ -216,6 +217,22 @@ test('a vault near a forward gun moves the blast back from a distant group',()=>
   assert.equal(shot().vault,true)
   s.enemies[0].frozen=true
   assert.equal(shot().vault,false)
+})
+
+test('counter a group before the vault if the guns are empty and the pot is present',()=>{
+  const s=initial(16),m={formation:'guarded',pogo:true}
+  s.wave=13
+  s.sun=2000
+  for(const [r,c] of formation('guarded').launchers)s.plants.push({type:47,r,c,state:35})
+  s.cards=[{type:2,slot:0,active:true}]
+  s.enemies=[0,1,2].map(i=>({...mob(2,702+i,3),phase:11,key:i}))
+  before(s,m)
+  assert.equal(sustain(s,m,board(s)),undefined)
+  s.plants.push({r:2,c:7,type:33})
+  const a=sustain(s,m,board(s))
+  assert.deepEqual([a.type,a.r,a.c],[2,2,7])
+  m.air.push({t:s.t,r:3,x:764})
+  assert.equal(sustain(s,m,board(s)),undefined)
 })
 
 test('a frozen flag bearer beyond the damage boundary does not use both guns',()=>{

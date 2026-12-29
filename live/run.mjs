@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto'
 import { join } from 'node:path'
 import {setTimeout as wait} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
-import {launch,state,engine} from './browser.mjs'
+import {launch,state,engine,stopPlayback} from './browser.mjs'
 import {enterRoof} from './input.mjs'
 import {observe} from './observe.mjs'
 import {capture} from './capture.mjs'
@@ -40,6 +40,7 @@ const manifest={start,engine,target,policy:policy.version,browser:browser.versio
 save('run',manifest)
 try {
   const ctrl=await enterRoof(page)
+  const audio=await stopPlayback(page)
   film=await capture(page,dir)
   watchdog=setInterval(()=>{
     const now=film.clock()
@@ -48,7 +49,7 @@ try {
     log('stall',{heartbeat,lastFrame:film.lastFrame()})
     browser.close({reason:'Guest did not deliver a frame or observation for 25 seconds'}).catch(()=>{})
   },1000)
-  log('entered',await state(page))
+  log('entered',{...await state(page),audio})
   await shot('start')
   const policyState={}
   const windowState={}

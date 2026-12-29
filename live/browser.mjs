@@ -131,6 +131,17 @@ export async function launch() {
   }catch(e){await browser.close();throw e}
 }
 
+// No audio track is recorded. Close the guest's own Web Audio graph once it
+// has initialized. The site's playback pump then skips the mixer completely.
+export async function stopPlayback(page) {
+  return page.evaluate(async()=>{
+    const ctx=window.Module?.SDL3?.audioContext
+    if(!ctx)return 'unavailable'
+    if(ctx.state!=='closed')await ctx.close()
+    return ctx.state
+  })
+}
+
 export function state(page) {
   return page.evaluate(()=>{
     const m=window.Module

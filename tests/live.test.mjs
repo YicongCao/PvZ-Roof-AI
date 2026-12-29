@@ -129,6 +129,40 @@ test('ten-cannon pairs separate lanes, use ready guns and reset on a new wave',(
   assert.equal(pairedShot(s,m,b),undefined)
 })
 
+test('conserve confirmed volleys across waves, independently by target row',()=>{
+  const s=initial(15),m={formation:'ten'}
+  s.wave=10
+  for(const [r,c] of formation('ten').launchers)s.plants.push({type:47,r,c,state:37})
+  s.enemies=[{...mob(0,744,32),key:1},{...mob(4,755,32),key:2}]
+  before(s,m)
+  const b=board(s)
+  const a=pairedShot(s,m,b)
+  onResult(s,a,true,m)
+  s.t+=460
+  s.wave=11
+  before(s,m)
+  s.t+=120
+  const other=pairedShot(s,m,b)
+  assert.equal(other.target,3)
+  onResult(s,other,false,m)
+  assert.equal(m.lastShot[3],undefined)
+  s.enemies.pop()
+  assert.equal(pairedShot(s,m,b),undefined)
+  s.t+=75
+  assert.equal(pairedShot(s,m,b).target,1)
+  s.t+=420
+  before(s,m)
+  onResult(s,a,true,m)
+  s.t+=500
+  before(s,m)
+  assert.notEqual(sustain(s,m,b)?.kind,'fire')
+  s.t+=160
+  assert.equal(sustain(s,m,b)?.kind,'fire')
+  s.round++
+  before(s,m)
+  assert.deepEqual(m.lastShot,{})
+})
+
 test('intercept a pogo behind the usual targeting limit using the sloped roof row',()=>{
   const s=initial(8),m={formation:'ten',pogo:true}
   s.wave=19

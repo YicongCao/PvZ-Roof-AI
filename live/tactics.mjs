@@ -40,6 +40,7 @@ export function before(s,m) {
     m.wave=-1
     m.failed={}
     m.air=[]
+    m.lastShot={}
     m.recent={}
   }
   if(m.wave!==s.wave) {
@@ -62,6 +63,7 @@ export function onResult(s,a,ok,m) {
     return
   }
   if(a.kind==='fire')m.air.push({x:a.x,r:a.target,t:s.t,rescue:a.rescue})
+  if(a.kind==='fire'&&a.rescue==null)m.lastShot[a.target]=s.t
   if(a.kind==='fire'&&a.pair)m.covered.add(a.target)
   if(a.kind==='plant'&&[2,17,20].includes(a.type))m.recent['lane'+a.r]=s.t
   if(a.kind==='plant'||a.kind==='fire')m.recent[a.type??47]=s.t
@@ -131,6 +133,13 @@ export function interceptPogo(s,m,b) {
   }
 }
 
+// Ten guns recharge in about 3,480 ticks. A receipt arrives roughly
+// 20 ticks after a shot. Reserve both halves independently, including
+// across wave boundaries. Release the reserve in the final cleanup.
+function savingShot(s,m,row) {
+  return s.wave!==20&&s.t-(m.lastShot[row]??-1000)<655
+}
+
 export function pairedShot(s,m,b) {
   if(m.formation!=='ten'||s.wave===0||m.covered.size===2)return
   const count=b.count(47)
@@ -143,7 +152,7 @@ export function pairedShot(s,m,b) {
     !(m.failed[key({kind:'fire',r:p.r,c:p.c})]>s.t))
   if(!ready.length)return
   for(const r of [1,3]) {
-    if(m.covered.has(r)||m.air.some(a=>a.r===r))continue
+    if(m.covered.has(r)||m.air.some(a=>a.r===r)||savingShot(s,m,r))continue
     const side=s.enemies.filter(e=>e.x>=410&&Math.abs(e.r-r)<=1&&e.type!==20&&e.type!==24)
     if(!side.length)continue
     if(s.wave%10===0&&!flagInRange(side))continue
@@ -172,7 +181,9 @@ function artillery(s,m,foes) {
   for(const r of [1,3]) {
     const side=foes.filter(e=>Math.abs(e.r-r)<=1 && e.x>=410 && e.type!==24)
     if(!side.length||m.air.some(a=>a.r===r))continue
-    if(m.formation==='ten'&&battery.length>=8&&s.wave%10===0&&!flagInRange(side,true))continue
+    if(m.formation==='ten'&&battery.length>=8) {
+      if(savingShot(s,m,r)||s.wave%10===0&&!flagInRange(side,true))continue
+    }
     const big=side.filter(e=>e.type===23||e.type===32)
     const vehicle=side.some(e=>e.type===12||e.type===22)
     const problem=side.filter(e=>danger.has(e.type))

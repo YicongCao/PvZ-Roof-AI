@@ -9,6 +9,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"scripts"))
 import footage
 import review
 import evidence
+import trials
+
+
+class TrialIndex(unittest.TestCase):
+    def test_only_matching_source_trees_and_model_sets_are_accepted(self):
+        sources = {name:"right" for name in trials.REQUIRED}
+        with (patch("trials.history", return_value=["old","right"]),
+              patch("trials.committed_hash", side_effect=lambda rev,path: rev)):
+            self.assertEqual(trials.revision(dict(sources=sources)),"right")
+            with self.assertRaisesRegex(ValueError,"source set"):
+                trials.revision(dict(sources=sources,aimModel="pogo"))
+            sources["live/policy.mjs"] = "different"
+            with self.assertRaisesRegex(ValueError,"Git history"):
+                trials.revision(dict(sources=sources))
+
+    def test_engine_versions_and_duplicate_attempts_cannot_be_pooled(self):
+        rec = dict(run="first",engine="A")
+        with patch("trials.trial", side_effect=lambda d: d):
+            with self.assertRaisesRegex(ValueError,"Duplicate"):
+                trials.compare([rec,rec])
+            with self.assertRaisesRegex(ValueError,"one engine"):
+                trials.compare([rec,dict(run="other",engine="B")])
+            self.assertEqual(len(trials.compare([rec,rec | {"run":"second"}])),2)
 
 
 class PolicyEvidence(unittest.TestCase):

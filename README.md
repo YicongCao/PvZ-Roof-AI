@@ -139,3 +139,11 @@ python3 scripts/footage.py "$runroot/runs/guest/guest-50"
 - `AIM_MODEL`：`classic`（默认通用表）/ `pogo`（启用跳跳专用位移表与跳跃余量）。策略版本与模型摘要均记入当次 `run.json`。
 - `live/browser.mjs` 锁定目标站点与资源版本、禁用音乐加载；项目不分发游戏本体、录屏、个人存档或原版素材。
 - `scripts/footage.py --check` / `--compare`：核对连续单局、50 旗完成口径及逐帧 SSIM；`scripts/evidence.py` 导出逐波模型证据；`scripts/review.py` 查看逐旗阵型；`scripts/showcase.py` 将已核验新局设为默认录像（随后执行 `make build report`）。
+
+### 4. 跨盘迁移录制工作区（macOS）
+
+`runs/guest/<id>/` 下的原片、日志和 `Videos/` 下的成片都由 Git 忽略。重新克隆仓库会缺少这些材料，逐帧复核还需要原始的 `capture.mkv`。
+
+1. 等待录制和训练结束，确认目标卷已挂载且空间足够。用 `ditto --rsrc --extattr --acl --qtn "$src" "$dst"` 将整个项目复制到不存在的目标目录，保留原件。
+2. 在打开副本前，按相对路径逐文件比对 SHA-256，另核对符号链接的目标。Git 可能刷新 `.git/index` 的缓存，复查时用 `git ls-files --stage` 比较暂存内容，用 `git status --porcelain -uall` 核对本地改动，并在目标目录运行 `git fsck --full`。
+3. 使用 Paseo 时，若旧会话挂在共享父目录下，只迁移本项目的工作区和会话。切换后从原工作区新开终端，确认 `pwd -P` 和 `git rev-parse --show-toplevel` 都指向目标卷，能读取同一局的 `summary.json` 和 `capture.mkv` 后再移除旧副本。任一步失败都保留原件，切回原目录。

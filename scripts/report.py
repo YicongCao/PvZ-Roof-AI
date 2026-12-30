@@ -16,7 +16,7 @@ html{scroll-padding-top:28px}
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.91 -apple-system,"PingFang SC",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 a{color:var(--sea);text-underline-offset:4px;text-decoration-thickness:1px;text-decoration-color:#7daea2}
 a:hover{text-decoration-color:currentColor}a:focus-visible{outline:3px solid #79c1d7;outline-offset:4px}
-h1,h2,h3,p,ul,ol{margin:0}
+h1,h2,h3,h4,p,ul,ol{margin:0}
 body>header{background:#143935;color:#f5f6ee}
 .wrap{max-width:1136px;margin:auto;padding:0 48px}
 .headline{display:flex;align-items:center;gap:12px;padding:28px 0 24px;border-bottom:1px solid #41605a;font-size:14px;letter-spacing:.1px}
@@ -38,16 +38,19 @@ h2{display:flex;align-items:baseline;gap:14px;font-size:25px;line-height:1.35;pa
 h2:first-child{margin-top:0;padding-top:0;border:0}
 h2 b{font-size:21px}
 h3{font-size:19px;line-height:1.5;margin:30px 0 0;color:var(--sea)}
+h4{font-size:16px;line-height:1.5;margin:22px 0 0;color:#204c45;font-weight:650}
 p,ol,ul{margin-top:15px}header p{margin-top:0}
 li{padding-left:3px;margin-top:12px}
 ol,ul{padding-left:21px}::marker{color:var(--sea)}
 strong{font-weight:640}p,li,td{overflow-wrap:anywhere}
+blockquote{margin:18px 0 0;padding:12px 16px;border-left:3.5px solid var(--sea);background:#edf4f0;border-radius:0 8px 8px 0;color:#214842;font-size:15px}
+blockquote p{margin-top:0}
 code{font:85% ui-monospace,monospace;background:#e7eee8;padding:.1em .25em;border-radius:4px;color:#224e49}
 .diagram{margin:20px 0;overflow-x:auto;border:1px solid var(--rule);border-radius:12px;break-inside:avoid}
 .diagram button{display:block;border:0;padding:0;width:100%;background:transparent;cursor:zoom-in}
 .diagram button:focus-visible{outline:3px solid #2165a3;outline-offset:-3px}
 .diagram img{display:block;width:100%;height:auto}
-@media screen{.diagram button[aria-pressed=true]{min-width:900px;cursor:zoom-out}}
+@media screen{.diagram button[aria-pressed=true]{min-width:1040px;cursor:zoom-out}}
 .table{overflow-x:auto;margin:22px 0 18px;border:1px solid var(--rule);border-radius:9px;background:#fffffc}
 table{font-size:14px;border-spacing:0;line-height:1.72;width:100%;min-width:535px}
 th,td{padding:11px 14px;text-align:left;vertical-align:top}
@@ -113,7 +116,8 @@ tr:nth-child(even){background:#f4f7f3}
  nav{display:none}
  main.wrap{display:block;padding:12px 0}
  h1{font-size:25pt;padding:12px 0}
- h2,h3{break-after:avoid;margin-top:18px;padding-top:12px;font-size:14pt}
+ h2,h3,h4{break-after:avoid;margin-top:18px;padding-top:12px;font-size:14pt}
+ h4{font-size:11.5pt;margin-top:12px;padding-top:0}
  .diagram,.table{overflow:visible}
  table{min-width:0;font-size:9pt}
  th,td{padding:5px}

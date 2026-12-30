@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="584" viewBox="0 0 1120 584" role="img" aria-labelledby="title desc" lang="zh-CN">
+  <title id="title">阶段二：从行为克隆（BC）到带掩码 PPO 的训练与盲测闭环</title>
+  <desc id="desc">展示 PvZ Roof AI 第二阶段深度学习训练与验收全流程：第一阶段收集带动作掩码的合法示范并做加权行为克隆预训练；第二阶段在多进程隔离的 C++ PvZ-Emulator Gymnasium 环境中滚动采样，用 GAE 计算优势并执行带动作掩码的 PPO-Clip 与价值头联合更新（另附 GAN 不适用说明与 GAIL 可选分支）；第三阶段冻结模型参数，完成五组消融对照、100 种子模拟盲测与 20 局独立 WASM 游客局盲测。</desc>
+  <defs>
+    <marker id="arr-ind" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0.5 7.5 4 0 7.5Z" fill="#43478a"/>
+    </marker>
+    <marker id="arr-teal" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0.5 7.5 4 0 7.5Z" fill="#176a5b"/>
+    </marker>
+    <marker id="arr-amber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0.5 7.5 4 0 7.5Z" fill="#9a6418"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; fill: #1f2447; }
+      .h1 { font-size: 20px; font-weight: 700; fill: #191d3d; }
+      .sub { font-size: 13px; fill: #51567a; }
+      .badge-txt { font-size: 12.5px; font-weight: 600; fill: #145b4e; text-anchor: middle; }
+      .stage-num { font-size: 12px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+      .stage-title { font-size: 15px; font-weight: 700; fill: #20244a; }
+      .card-title { font-size: 13.5px; font-weight: 700; fill: #232852; }
+      .card-body { font-size: 12px; fill: #4c5173; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11.5px; font-weight: 600; fill: #353a7a; }
+      .loop-txt { font-size: 11px; font-weight: 600; fill: #43478a; }
+      .line-ind { fill: none; stroke: #43478a; stroke-width: 2; stroke-linejoin: round; marker-end: url(#arr-ind); }
+      .line-teal { fill: none; stroke: #176a5b; stroke-width: 2; stroke-linejoin: round; marker-end: url(#arr-teal); }
+      .line-amber { fill: none; stroke: #9a6418; stroke-width: 1.6; stroke-dasharray: 5 4; stroke-linejoin: round; marker-end: url(#arr-amber); }
+    </style>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1120" height="584" rx="16" fill="#f5f6fc" stroke="#d5d8ec" stroke-width="1"/>
+
+  <!-- Header -->
+  <text class="h1" x="28" y="38">阶段二 · 两阶段训练闭环（BC → Maskable PPO）与独立盲测流程</text>
+  <text class="sub" x="28" y="59">先用监督行为克隆完成冷启动，再在进程隔离的 C++ 模拟器中以带掩码 PPO 微调，最终冻结参数经多组消融与独立盲测验收</text>
+  <rect x="814" y="20" width="278" height="32" rx="16" fill="#daf0e7" stroke="#9fd3c2" stroke-width="1"/>
+  <text class="badge-txt" x="953" y="41">Gymnasium VecEnv · 严格防泄漏</text>
+
+  <!-- ==================== STAGE 1: BC WARM-START ==================== -->
+  <rect x="24" y="78" width="298" height="364" rx="12" fill="#ffffff" stroke="#c5c9e6" stroke-width="1.4"/>
+  <rect x="38" y="92" width="64" height="22" rx="11" fill="#43478a"/>
+  <text class="stage-num" x="70" y="107">STAGE 1</text>
+  <text class="stage-title" x="112" y="108">行为克隆预训练（BC）</text>
+
+  <rect x="38" y="128" width="270" height="118" rx="8" fill="#f4f5fc" stroke="#d4d7ee" stroke-width="1"/>
+  <text class="card-title" x="50" y="150">1. 合法示范数据集采集</text>
+  <text class="mono" x="50" y="170">D_demo = {(s_t, m_t, a*_t)}</text>
+  <text class="card-body" x="50" y="191">• 补防调用时同步落盘观测、掩码与回执</text>
+  <text class="card-body" x="50" y="210">• 剔除被拒动作，缺失帧不补标为等待</text>
+  <text class="card-body" x="50" y="229">• 按整局切分训练 / 验证 / 测试集</text>
+
+  <rect x="38" y="274" width="270" height="152" rx="8" fill="#eef0fc" stroke="#aeb4e6" stroke-width="1.2"/>
+  <text class="card-title" x="50" y="296">2. 加权监督学习初始化</text>
+  <text class="mono" x="50" y="317">L_BC = −w · log π(a* | s, m)</text>
+  <text class="card-body" x="50" y="339">• 下调连续「等待」样本权重 w，防退化</text>
+  <text class="card-body" x="50" y="358">• 联合初始化共享 MLP 与策略头参数</text>
+  <text class="card-body" x="50" y="377">• 同步冻结「仅 BC」模型作为对照基线</text>
+  <text class="card-body" x="50" y="402" style="fill:#353a7a;font-weight:600">→ 解决冷启动稀疏回报与探索低效</text>
+
+  <path class="line-ind" d="M173 246 V267"/>
+
+  <!-- ==================== STAGE 2: MASKABLE PPO ==================== -->
+  <rect x="356" y="78" width="402" height="364" rx="12" fill="#ffffff" stroke="#8e94d6" stroke-width="1.8"/>
+  <rect x="370" y="92" width="64" height="22" rx="11" fill="#353974"/>
+  <text class="stage-num" x="402" y="107">STAGE 2</text>
+  <text class="stage-title" x="444" y="108">带动作掩码的 PPO 微调</text>
+
+  <rect x="370" y="128" width="352" height="94" rx="8" fill="#f3f8f6" stroke="#b6d3c8" stroke-width="1.2"/>
+  <text class="card-title" x="382" y="149" style="fill:#155247">1. 进程隔离 C++ 模拟器（Gymnasium VecEnv）</text>
+  <text class="card-body" x="382" y="169">• 多进程隔离上游全局对象 ID，暴露 action_masks()</text>
+  <text class="card-body" x="382" y="188">• 区分 terminated（真终局 V=0）与 truncated（自举）</text>
+  <text class="card-body" x="382" y="207">• 采集 (s, m, a, log π_old, r, V) · 先测 CPU 再比 MPS</text>
+
+  <rect x="370" y="246" width="352" height="72" rx="8" fill="#f4f5fc" stroke="#d4d7ee" stroke-width="1"/>
+  <text class="card-title" x="382" y="267">2. 奖励塑形与 GAE 优势估计（A_t）</text>
+  <text class="card-body" x="382" y="287">• 局部：五波失守/丢炮/保车 + 势能差分 γΦ(s')−Φ(s)</text>
+  <text class="card-body" x="382" y="305">• 整局：每旗 +1 / 50 旗 +10 / 失守 −5 / 被拒 −0.02</text>
+
+  <rect x="370" y="342" width="352" height="84" rx="8" fill="#353974"/>
+  <text class="card-title" x="382" y="364" style="fill:#ffffff">3. 同掩码 PPO-Clip + 价值 MSE + 熵正则</text>
+  <text class="mono" x="382" y="385" style="fill:#d9dcff">ρ = π_new(a|s,m) / π_old(a|s,m)</text>
+  <text class="card-body" x="382" y="407" style="fill:#e7e9ff">max E[min(ρA, clip(ρ, 1−ε, 1+ε)A)] − c₁·MSE(V,R) + c₂·H(π)</text>
+
+  <path class="line-ind" d="M546 222 V239"/>
+  <path class="line-ind" d="M546 318 V335"/>
+  <!-- Clean interior on-policy rollout loop arrow -->
+  <path class="line-ind" d="M722 384 H742 V175 H729"/>
+  <text class="loop-txt" x="737" y="294" transform="rotate(-90 737 294)">更新后重采样</text>
+
+  <!-- ==================== STAGE 3: FROZEN ABLATION & BLIND TEST ==================== -->
+  <rect x="792" y="78" width="304" height="364" rx="12" fill="#ffffff" stroke="#9bc6b7" stroke-width="1.5"/>
+  <rect x="806" y="92" width="64" height="22" rx="11" fill="#176a5b"/>
+  <text class="stage-num" x="838" y="107">STAGE 3</text>
+  <text class="stage-title" x="880" y="108" style="fill:#144d42">冻结参数与独立盲测</text>
+
+  <rect x="806" y="128" width="276" height="114" rx="8" fill="#f3faf7" stroke="#b9d8cd" stroke-width="1"/>
+  <text class="card-title" x="818" y="150" style="fill:#145246">1. 五组同条件消融对照</text>
+  <text class="card-body" x="818" y="171">① 原规则控制器（基线）</text>
+  <text class="card-body" x="818" y="190">② 仅 BC　　③ 仅 Maskable PPO</text>
+  <text class="card-body" x="818" y="209">④ BC + Maskable PPO（主方案）</text>
+  <text class="card-body" x="818" y="228">⑤ 无掩码 PPO（对比拒绝率与得分）</text>
+
+  <rect x="806" y="266" width="276" height="68" rx="8" fill="#eef7f3" stroke="#9cc8b9" stroke-width="1.2"/>
+  <text class="card-title" x="818" y="287" style="fill:#145246">2. 模拟器未见种子盲测</text>
+  <text class="card-body" x="818" y="307">• 100 个独立种子（初期门槛 ≥ 80/100）</text>
+  <text class="card-body" x="818" y="324">• 报告达标率、95% Wilson 区间与最差 10 局</text>
+
+  <rect x="806" y="358" width="276" height="68" rx="8" fill="#134e44"/>
+  <text class="card-title" x="818" y="379" style="fill:#ffffff">3. 独立 WASM 整局盲测</text>
+  <text class="card-body" x="818" y="399" style="fill:#d4f0e6">• 20 局标准游客局（初期门槛 ≥ 16/20）</text>
+  <text class="card-body" x="818" y="416" style="fill:#d4f0e6">• 保留全量失败日志，严禁挑局汇报</text>
+
+  <path class="line-teal" d="M944 242 V259"/>
+  <path class="line-teal" d="M944 334 V351"/>
+
+  <!-- Inter-stage horizontal arrows -->
+  <path class="line-ind" d="M322 260 H349"/>
+  <path class="line-teal" d="M758 260 H785"/>
+
+  <!-- ==================== BOTTOM CALLOUT: GAN vs GAIL ==================== -->
+  <rect x="24" y="468" width="1072" height="94" rx="12" fill="#fffaf0" stroke="#dfb976" stroke-width="1.4"/>
+  <text class="card-title" x="40" y="492" style="fill:#7c4c0e">对抗学习选型边界：为何暂不纳入 GAN，仅保留 GAIL 作为条件消融分支</text>
+  <text class="card-body" x="40" y="516" style="fill:#5e4520">• <tspan font-weight="700" fill="#7c4c0e">GAN（暂不采用）</tspan>：判别器只区分样本来源真假，无法直接优化“守住多少旗 / 炮位存活”等长局控制目标，且不适合离散带掩码动作空间。</text>
+  <text class="card-body" x="40" y="538" style="fill:#5e4520">• <tspan font-weight="700" fill="#7c4c0e">GAIL（条件候选）</tspan>：仅当高质量示范充足但 BC 仍因状态分布偏移频频失守时，用判别器区分专家与策略的 (s, a) 对提供模仿奖励，仍以 Stage 3 盲测结果裁决去留。</text>
+
+  <!-- Dashed optional connection from Stage 2 to GAIL box -->
+  <path class="line-amber" d="M557 442 V461"/>
+</svg>

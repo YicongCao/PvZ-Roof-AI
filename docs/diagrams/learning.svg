@@ -1,58 +1,184 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="506" viewBox="0 0 900 506" role="img" aria-labelledby="title desc" lang="zh-CN">
-  <title id="title">局部防守策略的深度学习方案，尚未训练</title>
-  <desc id="desc">最近四次结构化观测经过共享的两层全连接网络。策略头为 541 个候选动作打分，屏蔽非法动作后选择，价值头估计未来回报。先从合法示范做行为克隆，再在模拟器用带动作掩码的 PPO 微调，冻结后回到 WASM 盲测。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="726" viewBox="0 0 1120 726" role="img" aria-labelledby="title desc" lang="zh-CN">
+  <title id="title">阶段二：局部防守深度学习网络、动作掩码与混合控制架构</title>
+  <desc id="desc">展示下一阶段待训练的深度学习局部防守网络架构：最近 4 帧结构化观测经独热编码与归一化后进入共享双层 128 单元 tanh MLP 骨干，分支输出 541 维策略 Logits 与标量状态价值 V(s)。策略头结合环境合法性掩码门控屏蔽非法动作，经 Masked Softmax 输出合法动作概率分布并拆解为等待、种植、常规铲除与铲除外层四类动作；底部说明神经网络与现有 50 旗规则控制器的混合接管边界及独立的开炮保留二元实验头。</desc>
   <defs>
-    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-      <path d="M0 0 8 4 0 8Z" fill="#5e6193"/>
+    <marker id="arr-ind" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0.5 7.5 4 0 7.5Z" fill="#43478a"/>
+    </marker>
+    <marker id="arr-rose" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0.5 7.5 4 0 7.5Z" fill="#a84343"/>
     </marker>
     <style>
-      text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-size:19px;font-weight:600;fill:#2f345f;text-anchor:middle}
-      .section{text-anchor:start;font-size:21px}
-      .note{font-size:16px;font-weight:400;fill:#4f5476}
-      .box{fill:#fff;stroke:#cbcee4;stroke-width:1.5}
-      .line{fill:none;stroke:#5e6193;stroke-width:2;stroke-linejoin:round;marker-end:url(#arrow)}
+      text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; fill: #1f2447; }
+      .h1 { font-size: 20px; font-weight: 700; fill: #191d3d; }
+      .sub { font-size: 13px; fill: #51567a; }
+      .badge-txt { font-size: 12.5px; font-weight: 600; fill: #433f8a; text-anchor: middle; }
+      .band-title { font-size: 14px; font-weight: 700; fill: #2c3066; }
+      .band-sub { font-size: 12px; fill: #5b6085; }
+      .card-title { font-size: 14px; font-weight: 700; fill: #22264d; }
+      .card-body { font-size: 12px; fill: #4c5173; }
+      .dark-title { font-size: 14.5px; font-weight: 700; fill: #ffffff; }
+      .dark-body { font-size: 12px; fill: #e1e3ff; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; font-weight: 600; fill: #353a7a; }
+      .mono-w { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; font-weight: 600; fill: #ffffff; }
+      .mono-r { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11.5px; font-weight: 600; fill: #983030; }
+      .tag { font-size: 11.5px; font-weight: 600; text-anchor: middle; }
+      .box { fill: #ffffff; stroke: #c9cde6; stroke-width: 1.4; }
+      .box-mask { fill: #fff6f6; stroke: #e3a7a7; stroke-width: 1.5; }
+      .box-teal { fill: #f3faf7; stroke: #9ec8ba; stroke-width: 1.4; }
+      .line-ind { fill: none; stroke: #43478a; stroke-width: 2; stroke-linejoin: round; marker-end: url(#arr-ind); }
+      .line-rose { fill: none; stroke: #a84343; stroke-width: 1.8; stroke-dasharray: 5 3; stroke-linejoin: round; marker-end: url(#arr-rose); }
     </style>
   </defs>
-  <rect width="900" height="506" rx="16" fill="#f2f3fa"/>
-  <text class="section" x="28" y="40">局部防守网络</text>
-  <rect x="644" y="15" width="230" height="34" rx="17" fill="#e1e3f5"/>
-  <text x="759" y="38" style="font-size:16px">待实验 · 未用于第 27 局</text>
 
-  <rect class="box" x="26" y="102" width="218" height="130" rx="10"/>
-  <text x="135" y="139">最近 4 次观测</text>
-  <text class="note" x="135" y="171">棋盘、分路威胁</text>
-  <text class="note" x="135" y="197">卡槽、阳光与波次</text>
-  <rect x="296" y="102" width="204" height="130" rx="10" fill="#414579"/>
-  <text x="398" y="139" style="fill:white">共享 MLP</text>
-  <text class="note" x="398" y="171" style="fill:#f0f1ff">两层全连接</text>
-  <text class="note" x="398" y="197" style="fill:#f0f1ff">每层 128 单元 · tanh</text>
-  <rect class="box" x="574" y="65" width="300" height="91" rx="10"/>
-  <rect class="box" x="574" y="178" width="300" height="91" rx="10"/>
-  <text x="724" y="101">策略头 · 541 个动作分数</text>
-  <text class="note" x="724" y="131">屏蔽非法动作，再算选择概率</text>
-  <text x="724" y="214">价值头 · 1 个标量 V(s)</text>
-  <text class="note" x="724" y="244">估计未来回报，用于计算优势</text>
-  <path class="line" d="M244 167H289"/>
-  <path class="line" d="M500 167H536V111H567"/>
-  <path class="line" d="M536 167V223H567"/>
-  <circle cx="536" cy="167" r="4" fill="#5e6193"/>
+  <!-- Canvas -->
+  <rect width="1120" height="726" rx="16" fill="#f5f6fc" stroke="#d5d8ec" stroke-width="1"/>
 
-  <path d="M26 292H874" stroke="#cbcee4"/>
-  <text class="section" x="28" y="331">训练与验证</text>
-  <g class="box">
-    <rect x="26" y="352" width="248" height="128" rx="10"/>
-    <rect x="326" y="352" width="248" height="128" rx="10"/>
-    <rect x="626" y="352" width="248" height="128" rx="10"/>
-  </g>
-  <text x="150" y="390">行为克隆 BC</text>
-  <text class="note" x="150" y="422">从合法示范学习动作</text>
-  <text class="note" x="150" y="448">初始化共享层和策略头</text>
-  <text x="450" y="390">带动作掩码的 PPO</text>
-  <text class="note" x="450" y="422">在模拟器采集新轨迹</text>
-  <text class="note" x="450" y="448">用奖励更新策略与价值</text>
-  <text x="750" y="390">冻结参数后评估</text>
-  <text class="note" x="750" y="422">同种子比较局部防守</text>
-  <text class="note" x="750" y="448">独立 WASM 整局盲测</text>
-  <path class="line" d="M274 416H319"/>
-  <path class="line" d="M574 416H619"/>
+  <!-- Header -->
+  <text class="h1" x="28" y="38">阶段二 · 局部防守深度学习网络与混合控制架构</text>
+  <text class="sub" x="28" y="59">采用结构化 4 帧观测 + 共享双层 MLP Actor-Critic + 541 维动作掩码门控，先接管局部紧急补防，保留规则核心骨架</text>
+  <rect x="780" y="20" width="312" height="32" rx="16" fill="#e2e4f8" stroke="#b3b7e6" stroke-width="1"/>
+  <text class="badge-txt" x="936" y="41">待训练与实验 · 未用于第 27 局</text>
+
+  <!-- ==================== PANEL 1: ACTOR-CRITIC + ACTION MASKING NETWORK ==================== -->
+  <rect x="24" y="76" width="1072" height="408" rx="12" fill="#ffffff" stroke="#c8cce6" stroke-width="1.4"/>
+  <text class="band-title" x="40" y="100">1. Actor-Critic 策略-价值网络与合法性动作掩码（Inference &amp; Value Estimation）</text>
+  <text class="band-sub" x="1080" y="100" text-anchor="end">每 10 逻辑帧决策一次，紧急事件提前唤醒</text>
+
+  <!-- Column 1: 4-Frame Structured Observation Encoder -->
+  <rect class="box" x="40" y="118" width="244" height="244" rx="10" fill="#fafbff"/>
+  <text class="card-title" x="54" y="141">4 帧结构化状态编码</text>
+  <text class="mono" x="54" y="159">S_t = [o_(t-3), ..., o_t]</text>
+  <line x1="54" y1="169" x2="270" y2="169" stroke="#e1e3f2" stroke-width="1"/>
+
+  <rect x="52" y="178" width="220" height="41" rx="6" fill="#f1f3fc"/>
+  <text class="card-title" x="62" y="195" style="font-size:12.5px">棋盘网格（5 × 9 = 45 格）</text>
+  <text class="card-body" x="62" y="211" style="font-size:11.5px">花盆 / 植物 One-Hot / 耐久归一化</text>
+
+  <rect x="52" y="226" width="220" height="41" rx="6" fill="#f1f3fc"/>
+  <text class="card-title" x="62" y="243" style="font-size:12.5px">分路敌人威胁桶（5 路）</text>
+  <text class="card-body" x="62" y="259" style="font-size:11.5px">按距离分桶：数量 / 耐久 / 移速</text>
+
+  <rect x="52" y="274" width="220" height="41" rx="6" fill="#f1f3fc"/>
+  <text class="card-title" x="62" y="291" style="font-size:12.5px">卡槽与全局资源</text>
+  <text class="card-body" x="62" y="307" style="font-size:11.5px">10 卡槽费/冷 · 阳光 · 炮弹 · 车 · Δt</text>
+
+  <rect x="52" y="324" width="220" height="27" rx="6" fill="#fff2f2" stroke="#ebbbbb" stroke-width="1"/>
+  <text class="card-body" x="162" y="342" text-anchor="middle" style="fill:#993232;font-size:11.5px;font-weight:600">严格排除：未来出怪 / 隐藏计时 / 种子</text>
+
+  <!-- Column 2: Shared MLP Backbone -->
+  <rect x="318" y="140" width="182" height="200" rx="10" fill="#353974"/>
+  <text class="dark-title" x="409" y="168" text-anchor="middle">共享特征骨干</text>
+  <text class="dark-body" x="409" y="187" text-anchor="middle">Shared 2-Layer MLP</text>
+
+  <rect x="333" y="202" width="152" height="42" rx="7" fill="#4b5096" stroke="#858ad1" stroke-width="1"/>
+  <text class="mono-w" x="409" y="221" text-anchor="middle">FC1: D_in → 128</text>
+  <text class="dark-body" x="409" y="237" text-anchor="middle">Tanh 激活</text>
+
+  <rect x="333" y="258" width="152" height="42" rx="7" fill="#4b5096" stroke="#858ad1" stroke-width="1"/>
+  <text class="mono-w" x="409" y="277" text-anchor="middle">FC2: 128 → 128</text>
+  <text class="dark-body" x="409" y="293" text-anchor="middle">Tanh 激活</text>
+
+  <text class="dark-body" x="409" y="326" text-anchor="middle" style="font-size:11.5px">隐状态 h_t ∈ ℝ¹²⁸</text>
+
+  <!-- Column 3: Dual Heads -->
+  <!-- Actor Head -->
+  <rect class="box" x="546" y="118" width="234" height="154" rx="10"/>
+  <text class="card-title" x="560" y="140">策略头（Actor Head）</text>
+  <text class="mono" x="560" y="159">Linear(128 → 541) → z</text>
+
+  <rect x="560" y="170" width="206" height="42" rx="7" fill="#fff6f6" stroke="#dfa4a4" stroke-width="1.2"/>
+  <text class="card-title" x="663" y="188" text-anchor="middle" style="font-size:12.5px;fill:#8f2d2d">动作掩码门控（Action Mask）</text>
+  <text class="mono-r" x="663" y="204" text-anchor="middle">m_i=0 ⇒ z'_i = −∞</text>
+
+  <rect x="560" y="220" width="206" height="40" rx="7" fill="#eef0fc" stroke="#a6ace0" stroke-width="1"/>
+  <text class="mono" x="663" y="237" text-anchor="middle" style="font-size:11.5px">Masked Softmax → π(a | s, m)</text>
+  <text class="card-body" x="663" y="253" text-anchor="middle" style="font-size:11px">训练按概率采样 · 评估取合法 argmax</text>
+
+  <!-- Critic Head -->
+  <rect class="box" x="546" y="286" width="234" height="76" rx="10"/>
+  <text class="card-title" x="560" y="308">价值头（Critic Head）</text>
+  <text class="mono" x="560" y="327">Linear(128 → 1) → V(s)</text>
+  <text class="card-body" x="560" y="348">估计折扣回报，用于 GAE 优势计算</text>
+
+  <!-- Bottom Action Mask Engine -->
+  <rect class="box-mask" x="40" y="386" width="740" height="80" rx="10"/>
+  <text class="card-title" x="56" y="409" style="fill:#8f2d2d">环境合法性掩码引擎（Env Action Mask · m ∈ {0, 1}⁵⁴¹）</text>
+  <text class="card-body" x="56" y="430">• 训练期由模拟器公开接口（PvZ-Emulator world.cpp）实时生成；实机推理前按当前快照复核</text>
+  <text class="card-body" x="56" y="449">• 逐格检验：阳光余额、卡槽冷却、空花盆依赖（无盆格仅允许先放盆）、占位冲突、冰道阻挡与可铲除层</text>
+
+  <!-- Column 4: 541-Dim Action Space Breakdown -->
+  <rect class="box" x="830" y="118" width="250" height="348" rx="10" fill="#fafbff"/>
+  <text class="card-title" x="844" y="142">541 维离散动作空间</text>
+  <text class="band-sub" x="844" y="160">格索引 g = 9 × 路 + 列（0..44）</text>
+  <line x1="844" y1="170" x2="1066" y2="170" stroke="#e1e3f2" stroke-width="1"/>
+
+  <rect x="844" y="182" width="222" height="50" rx="7" fill="#eef0fc"/>
+  <text class="mono" x="856" y="201">0　(1 个)</text>
+  <text class="card-title" x="954" y="201" style="font-size:13px">等待（Wait）</text>
+  <text class="card-body" x="856" y="220">始终合法，保留阳光与等待时机</text>
+
+  <rect x="844" y="242" width="222" height="62" rx="7" fill="#e6e9fb" stroke="#aeb4e6" stroke-width="1"/>
+  <text class="mono" x="856" y="261">1 .. 450　(450 个)</text>
+  <text class="card-title" x="856" y="280" style="font-size:13px">指定格种植：1 + 45·slot + g</text>
+  <text class="card-body" x="856" y="296">10 个卡槽 × 45 个屋顶格位</text>
+
+  <rect x="844" y="314" width="222" height="50" rx="7" fill="#eef0fc"/>
+  <text class="mono" x="856" y="333">451 .. 495　(45 个)</text>
+  <text class="card-title" x="856" y="352" style="font-size:13px">常规铲除：451 + g</text>
+
+  <rect x="844" y="374" width="222" height="50" rx="7" fill="#eef0fc"/>
+  <text class="mono" x="856" y="393">496 .. 540　(45 个)</text>
+  <text class="card-title" x="856" y="412" style="font-size:13px">铲除外层保护：496 + g</text>
+
+  <text class="card-body" x="844" y="449" style="fill:#6b3b3b;font-size:11.5px;font-weight:600">注：不含开炮动作（见下方解耦边界）</text>
+
+  <!-- Arrows inside Panel 1 -->
+  <path class="line-ind" d="M284 240 H311"/>
+  <!-- Split from Backbone to Actor & Critic -->
+  <path class="line-ind" d="M500 240 H523 V191 H539"/>
+  <path class="line-ind" d="M523 240 V324 H539"/>
+  <circle cx="523" cy="240" r="4" fill="#43478a"/>
+
+  <!-- Mask Engine up into Actor Mask Gate (cleanly in channel x=806, label below y=260!) -->
+  <path class="line-rose" d="M780 426 H806 V191 H773"/>
+  <text class="mono-r" x="798" y="388" transform="rotate(-90 798 388)">mask m ∈ {0,1}⁵⁴¹</text>
+
+  <!-- Actor to Action Space (white bridge over red dashed line so crossing is crisp) -->
+  <line x1="796" y1="240" x2="816" y2="240" stroke="#ffffff" stroke-width="6"/>
+  <path class="line-ind" d="M780 240 H823"/>
+
+  <!-- ==================== PANEL 2: HYBRID RUNTIME INTEGRATION BOUNDARY ==================== -->
+  <rect x="24" y="514" width="1072" height="192" rx="12" fill="#ffffff" stroke="#c0d5cc" stroke-width="1.4"/>
+  <text class="band-title" x="40" y="538" style="fill:#155247">2. 与现有 50 旗控制器的混合接管边界（Hybrid Deployment &amp; Safety Fallback）</text>
+  <text class="band-sub" x="734" y="538" text-anchor="end">超时或状态失效立即回退原规则</text>
+
+  <!-- Card A (Left): Retained Rule Controller Scope -->
+  <rect class="box-teal" x="40" y="554" width="334" height="134" rx="10"/>
+  <text class="card-title" x="56" y="578" style="fill:#145246">原 50 旗规则与统计模型保留区</text>
+  <text class="card-body" x="56" y="601">• 宏观运营：轮间选卡换卡、拾取掉落阳光</text>
+  <text class="card-body" x="56" y="621">• 炮击瞄准：保留 lead.json / pogo.json 与</text>
+  <text class="card-body" x="66" y="639">80 点威胁覆盖评分，确保瞄准可复算</text>
+  <text class="card-body" x="56" y="662" style="fill:#145246;font-weight:600">• 安全兜底：网络超时或快照失效自动接管</text>
+
+  <!-- Card B (Middle): Decoupled Binary Fire/Hold Experiment -->
+  <rect x="394" y="554" width="334" height="134" rx="10" fill="#fffaf0" stroke="#dfb976" stroke-width="1.5"/>
+  <text class="card-title" x="410" y="578" style="fill:#7c4c0e">独立二元实验头（解耦炮弹保留）</text>
+  <text class="card-body" x="410" y="601">• 针对第 33 局跳跳无炮可用等失守案例</text>
+  <text class="card-body" x="410" y="621">• 在规则已选定炮位与落点后，单独决策：</text>
+  <text class="card-body" x="420" y="639" style="font-weight:600;fill:#7c4c0e">「立即发射」 vs 「保留一发应急炮」</text>
+  <text class="card-body" x="410" y="662">• 瞄准算法不变，独立评估留炮净收益</text>
+
+  <!-- Card C (Right, directly under 541 Action Space!): Neural Policy Scope -->
+  <rect x="748" y="554" width="332" height="134" rx="10" fill="#eef0fc" stroke="#a6ace0" stroke-width="1.5"/>
+  <text class="card-title" x="764" y="578" style="fill:#2c3066">深度策略网络接管区（541 动作）</text>
+  <text class="card-body" x="764" y="601">• 场景：巨人逼近炮位、多路同时告急</text>
+  <text class="card-body" x="764" y="621">• 职责：局部补防选卡、放盆垫材、一次性</text>
+  <text class="card-body" x="774" y="639">反制与紧急铲种决策</text>
+  <text class="card-body" x="764" y="662" style="fill:#353a7a;font-weight:600">• 执行前二次复核掩码，拒绝率压至最低</text>
+
+  <!-- Straight vertical connector directly from 541 Action Space -> Neural Policy Scope (zero title overlap!) -->
+  <path class="line-ind" d="M955 466 V547"/>
+  <rect x="844" y="489" width="222" height="22" rx="11" fill="#eef0fc" stroke="#a6ace0" stroke-width="1"/>
+  <text class="tag" x="955" y="504" style="fill:#353a7a">实机仅部署策略头（裁除价值头）</text>
 </svg>

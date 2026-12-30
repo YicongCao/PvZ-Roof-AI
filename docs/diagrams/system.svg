@@ -1,68 +1,199 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="528" viewBox="0 0 900 528" role="img" aria-labelledby="title desc" lang="zh-CN">
-  <title id="title">第 27 局的离线训练与实机控制架构</title>
-  <desc id="desc">模拟器的同种子短局训练樱桃决策树，历史实机轨迹训练两张位移表。三个模型在开局时冻结。控制器读取 Garden Hub WASM 游客局状态，按优先级选择动作，以鼠标或卡槽快捷键执行，再根据下一次观测核对回执。日志和录像用于复核与回放。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="752" viewBox="0 0 1120 752" role="img" aria-labelledby="title desc" lang="zh-CN">
+  <title id="title">阶段一：已验证 50 旗的混合规则与统计学习系统架构</title>
+  <desc id="desc">展示 PvZ Roof AI 第一阶段（第 27 局 50 旗，roof-v1.13）的四层系统架构：离线训练与拟合层、冻结模型产物层、Garden Hub WASM 实机闭环控制层（含观测解析与回执核对、短期轨迹记忆、六级优先级仲裁栈、阳光预算闸门与键鼠执行），以及独立 Python 复算与 Vue 回放审计层。</desc>
   <defs>
-    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-      <path d="M0 0 8 4 0 8Z" fill="#30766a"/>
+    <marker id="arr-teal" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0.5 7.5 4 0 7.5Z" fill="#176a5b"/>
+    </marker>
+    <marker id="arr-amber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0.5 7.5 4 0 7.5Z" fill="#9a6418"/>
+    </marker>
+    <marker id="arr-slate" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0.5 7.5 4 0 7.5Z" fill="#526a65"/>
     </marker>
     <style>
-      text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#183c36;font-size:19px;font-weight:600;text-anchor:middle}
-      .section{text-anchor:start;font-size:21px}
-      .note{font-size:16px;font-weight:400;fill:#425f58}
-      .file{font:15px Menlo,Consolas,monospace;fill:#704516}
-      .box{fill:#fff;stroke:#c1d4cc;stroke-width:1.5}
-      .line{fill:none;stroke:#30766a;stroke-width:2;stroke-linejoin:round;marker-end:url(#arrow)}
+      text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; fill: #153530; }
+      .h1 { font-size: 20px; font-weight: 700; fill: #102e2a; }
+      .sub { font-size: 13px; fill: #496660; }
+      .badge-txt { font-size: 12.5px; font-weight: 600; fill: #0e5a4c; text-anchor: middle; }
+      .band-title { font-size: 14px; font-weight: 700; fill: #164f45; letter-spacing: 0.2px; }
+      .band-sub { font-size: 12px; fill: #516d67; }
+      .card-title { font-size: 14px; font-weight: 700; fill: #143631; }
+      .card-body { font-size: 12px; fill: #425e58; }
+      .card-dark-title { font-size: 14.5px; font-weight: 700; fill: #ffffff; }
+      .card-dark-body { font-size: 12px; fill: #cfece3; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; fill: #7c4c0e; font-weight: 600; }
+      .mono-sm { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11.5px; fill: #355851; }
+      .pri-num { font-size: 11px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+      .pri-txt { font-size: 12.5px; font-weight: 600; fill: #173a34; }
+      .pri-note { font-size: 11.5px; fill: #4d6a64; }
+      .edge-lbl { font-size: 11.5px; font-weight: 600; fill: #165e51; text-anchor: middle; }
+      .edge-amber { font-size: 11.5px; font-weight: 600; fill: #8c5711; text-anchor: middle; }
+      .box { fill: #ffffff; stroke: #c2d6cf; stroke-width: 1.4; }
+      .box-amber { fill: #fffaf0; stroke: #dfb976; stroke-width: 1.5; }
+      .line-teal { fill: none; stroke: #176a5b; stroke-width: 2; stroke-linejoin: round; marker-end: url(#arr-teal); }
+      .line-amber { fill: none; stroke: #9a6418; stroke-width: 1.8; stroke-dasharray: 5 4; stroke-linejoin: round; marker-end: url(#arr-amber); }
+      .line-slate { fill: none; stroke: #526a65; stroke-width: 1.6; stroke-linejoin: round; marker-end: url(#arr-slate); }
     </style>
   </defs>
-  <rect width="900" height="528" rx="16" fill="#f1f6f2"/>
-  <path d="M26 246H874" stroke="#c1d4cc"/>
-  <text class="section" x="28" y="38">离线训练</text>
-  <text class="note" x="872" y="37" style="text-anchor:end">开局时载入三个文件，整局固定</text>
 
-  <g class="box">
-    <rect x="26" y="58" width="222" height="74" rx="10"/>
-    <rect x="26" y="150" width="222" height="74" rx="10"/>
-    <rect x="298" y="58" width="242" height="74" rx="10"/>
-    <rect x="298" y="150" width="242" height="74" rx="10"/>
-  </g>
-  <rect x="590" y="58" width="284" height="166" rx="10" fill="#fff4dc" stroke="#dabc83" stroke-width="1.5"/>
-  <path d="M606 141H858" stroke="#dfc99f"/>
-  <text x="137" y="88">PvZ-Emulator</text>
-  <text class="note" x="137" y="114">256 个种子 × 12 种选择</text>
-  <text x="137" y="180">历史 WASM 对局</text>
-  <text class="note" x="137" y="206">同一目标的前后位置</text>
-  <text x="419" y="88">樱桃炸弹决策树</text>
-  <text class="note" x="419" y="114">按存活增益划分节点</text>
-  <text x="419" y="180">分组中位数回归</text>
-  <text class="note" x="419" y="206">预测 380 帧内的位移</text>
-  <text x="732" y="88">投放时机或跳过</text>
-  <text class="file" x="732" y="114">policy-tree.json</text>
-  <text x="732" y="180">通用表与跳跳专用表</text>
-  <text class="file" x="732" y="206">lead.json · pogo.json</text>
-  <path class="line" d="M248 95H291"/>
-  <path class="line" d="M248 187H291"/>
-  <path class="line" d="M540 95H583"/>
-  <path class="line" d="M540 187H583"/>
-  <path class="line" d="M732 224V297"/>
+  <!-- Canvas -->
+  <rect width="1120" height="752" rx="16" fill="#f4f8f6" stroke="#d5e2dc" stroke-width="1"/>
 
-  <text class="section" x="28" y="282">实机控制</text>
-  <text class="note" x="154" y="281" style="text-anchor:start">第 27 局 · roof-v1.13</text>
-  <rect class="box" x="26" y="304" width="222" height="78" rx="10"/>
-  <rect class="box" x="298" y="304" width="242" height="78" rx="10"/>
-  <rect x="590" y="304" width="284" height="78" rx="10" fill="#15594f"/>
-  <text x="137" y="335">Garden Hub WASM</text>
-  <text class="note" x="137" y="362">屋顶无尽 · 游客局</text>
-  <text x="419" y="335">状态与回执</text>
-  <text class="note" x="419" y="362">公开接口 + SAVE4 快照</text>
-  <text x="732" y="335" style="fill:#fff">规则控制器</text>
-  <text class="note" x="732" y="362" style="fill:#d3f4e9">按优先级选至多一个动作</text>
-  <path class="line" d="M248 343H291"/>
-  <path class="line" d="M540 343H583"/>
-  <path class="line" d="M732 382V419Q732 427 724 427H145Q137 427 137 419V389"/>
-  <rect x="293" y="407" width="284" height="38" rx="19" fill="#d9ede1"/>
-  <text x="435" y="433" style="font-size:17px">鼠标点击或卡槽快捷键</text>
+  <!-- Header -->
+  <text class="h1" x="28" y="38">阶段一 · 已验证 50 旗的混合规则与统计学习系统架构</text>
+  <text class="sub" x="28" y="59">训练产物在开局时一次性加载并冻结；实机全程基于结构化观测与回执闭环控制，不使用神经网络、PPO 或 GAN</text>
+  <rect x="780" y="20" width="312" height="32" rx="16" fill="#daf0e7" stroke="#9fd3c2" stroke-width="1"/>
+  <text class="badge-txt" x="936" y="41">已达标 50 旗 · 第 27 局 roof-v1.13</text>
 
-  <rect x="26" y="467" width="848" height="44" rx="9" fill="#e1ebe5"/>
-  <text x="48" y="495" style="text-anchor:start;font-size:17px">核验与回放</text>
-  <text class="note" x="514" y="495">观测、动作、回执及录像　→　Python 复算　→　Vue 回放页</text>
+  <!-- ==================== BAND 1: OFFLINE TRAINING & FROZEN ARTIFACTS ==================== -->
+  <rect x="24" y="76" width="1072" height="176" rx="12" fill="#edf4f1" stroke="#cfe0d8" stroke-width="1"/>
+  <text class="band-title" x="40" y="100">1. 离线建模与冻结产物层（Offline Modeling &amp; Frozen Artifacts）</text>
+  <text class="band-sub" x="1080" y="100" text-anchor="end">make reproduce 可逐字节复现全部模型文件</text>
+
+  <!-- Track A: Decision Tree -->
+  <rect class="box" x="40" y="114" width="248" height="56" rx="8"/>
+  <text class="card-title" x="54" y="137">PvZ-Emulator（C++ 短局）</text>
+  <text class="card-body" x="54" y="157">256 训练种子 × 12 时点反事实对照</text>
+
+  <rect class="box" x="332" y="114" width="298" height="56" rx="8"/>
+  <text class="card-title" x="346" y="137">樱桃时点决策树（scripts/policy.py）</text>
+  <text class="card-body" x="346" y="157">最大化存活帧增益 · 深度 ≤ 3 · 叶样本 ≥ 24</text>
+
+  <!-- Track B: Lead Regression -->
+  <rect class="box" x="40" y="182" width="248" height="56" rx="8"/>
+  <text class="card-title" x="54" y="205">历史 WASM 实机轨迹</text>
+  <text class="card-body" x="54" y="225">同目标跨帧追踪（通用 8,788 / 跳跳 330）</text>
+
+  <rect class="box" x="332" y="182" width="298" height="56" rx="8"/>
+  <text class="card-title" x="346" y="205">分组中位数位移回归（scripts/lead.py）</text>
+  <text class="card-body" x="346" y="225">预测 380 帧横向位移 · 6 级回退查表键</text>
+
+  <!-- Frozen Artifacts Box -->
+  <rect class="box-amber" x="682" y="114" width="398" height="124" rx="10"/>
+  <text class="card-title" x="698" y="136" style="fill:#7c4c0e">冻结模型产物（开局校验 SHA-256，整局不变）</text>
+  <line x1="698" y1="146" x2="1064" y2="146" stroke="#ead3a7" stroke-width="1"/>
+  <text class="mono" x="698" y="167">benchmarks/policy-tree.json</text>
+  <text class="card-body" x="914" y="167">仅用 4 特征 · 投放时刻</text>
+  <line x1="698" y1="179" x2="1064" y2="179" stroke="#f0dfc0" stroke-width="1" stroke-dasharray="3 3"/>
+  <text class="mono" x="698" y="201">benchmarks/lead.json</text>
+  <text class="card-body" x="914" y="201">通用 380f 位移中位数表</text>
+  <text class="mono" x="698" y="224">benchmarks/pogo.json</text>
+  <text class="card-body" x="914" y="224">跳跳专用表与移动余量</text>
+
+  <!-- Arrows inside Band 1 -->
+  <path class="line-teal" d="M288 142 H325"/>
+  <path class="line-teal" d="M288 210 H325"/>
+  <path class="line-teal" d="M630 142 H675"/>
+  <path class="line-teal" d="M630 210 H675"/>
+
+  <!-- ==================== BAND 2: LIVE RUNTIME CONTROL LOOP ==================== -->
+  <rect x="24" y="276" width="1072" height="338" rx="12" fill="#ffffff" stroke="#bdd3ca" stroke-width="1.4"/>
+  <text class="band-title" x="40" y="300">2. 实机闭环控制层（Garden Hub WASM · Playwright 一次性游客环境）</text>
+  <text class="band-sub" x="1080" y="300" text-anchor="end">每步至多 1 个键鼠动作 · 凭下一帧观测核对回执</text>
+
+  <!-- WASM Engine -->
+  <rect x="40" y="320" width="224" height="90" rx="10" fill="#134e44"/>
+  <text class="card-dark-title" x="56" y="346">Garden Hub WASM</text>
+  <text class="card-dark-body" x="56" y="368">survival_roof（模式 15）</text>
+  <text class="card-dark-body" x="56" y="389">50 阳光 · 15 空盆 · 5 清理车</text>
+
+  <!-- Observation & Receipt -->
+  <rect class="box" x="296" y="320" width="286" height="106" rx="10"/>
+  <text class="card-title" x="310" y="342">观测解析与回执核对</text>
+  <text class="mono-sm" x="310" y="360">live/observe.mjs · live/run.mjs</text>
+  <text class="card-body" x="310" y="379">• 公开状态接口 + 内存 SAVE4 快照</text>
+  <text class="card-body" x="310" y="397">• 按 seq 核验：光标清空 / 冷却 / 炮离态 37</text>
+  <text class="card-body" x="310" y="415" style="fill:#8b3a22;font-size:11.5px">✗ 不读未来出怪表 · ✗ 不改写存档或阳光</text>
+
+  <!-- Short-Term Memory -->
+  <rect class="box" x="296" y="452" width="286" height="90" rx="10"/>
+  <text class="card-title" x="310" y="475">短期记忆与状态追踪</text>
+  <text class="mono-sm" x="310" y="493">live/tactics.mjs · live/lead.mjs</text>
+  <text class="card-body" x="310" y="512">• 敌人 155 帧位置滑窗（推算每 20f 步速）</text>
+  <text class="card-body" x="310" y="530">• 已确认炮弹 420 帧落点保护，防重复齐射</text>
+
+  <!-- Priority Stack -->
+  <rect x="614" y="320" width="466" height="236" rx="10" fill="#f7fbf9" stroke="#9ec4b8" stroke-width="1.5"/>
+  <text class="card-title" x="628" y="342">规则控制器优先级仲裁栈（live/policy.mjs）</text>
+  <text class="band-sub" x="1066" y="342" text-anchor="end">命中首个可行动作即停</text>
+
+  <!-- Priority items P1-P6 -->
+  <rect x="628" y="352" width="438" height="26" rx="5" fill="#ffffff" stroke="#d5e5df" stroke-width="1"/>
+  <rect x="634" y="357" width="26" height="16" rx="4" fill="#176a5b"/>
+  <text class="pri-num" x="647" y="369">P1</text>
+  <text class="pri-txt" x="668" y="370">紧急防空与冰冻控场</text>
+  <text class="pri-note" x="802" y="370">三叶草清气球 · 寒冰菇+咖啡豆防空降/红眼</text>
+
+  <rect x="628" y="383" width="438" height="26" rx="5" fill="#fffaf0" stroke="#e4c58a" stroke-width="1"/>
+  <rect x="634" y="388" width="26" height="16" rx="4" fill="#a06818"/>
+  <text class="pri-num" x="647" y="400">P2</text>
+  <text class="pri-txt" x="668" y="401">近身拦截跳跳救场炮</text>
+  <text class="pri-note" x="802" y="401">接入 pogo.json · 允许瞄向常规搜索区左侧</text>
+
+  <rect x="628" y="414" width="438" height="26" rx="5" fill="#fffaf0" stroke="#e4c58a" stroke-width="1"/>
+  <rect x="634" y="419" width="26" height="16" rx="4" fill="#a06818"/>
+  <text class="pri-num" x="647" y="431">P3</text>
+  <text class="pri-txt" x="668" y="432">上下半场配对炮击</text>
+  <text class="pri-note" x="802" y="432">接入 lead/pogo.json · 460–776 80 点评分</text>
+
+  <rect x="628" y="445" width="438" height="26" rx="5" fill="#ffffff" stroke="#d5e5df" stroke-width="1"/>
+  <rect x="634" y="450" width="26" height="16" rx="4" fill="#327a6c"/>
+  <text class="pri-num" x="647" y="462">P4</text>
+  <text class="pri-txt" x="668" y="463">拾取掉落阳光</text>
+  <text class="pri-note" x="802" y="463">屏幕有效区内优先点击自然与产出阳光</text>
+
+  <rect x="628" y="476" width="438" height="26" rx="5" fill="#fffaf0" stroke="#e4c58a" stroke-width="1"/>
+  <rect x="634" y="481" width="26" height="16" rx="4" fill="#a06818"/>
+  <text class="pri-num" x="647" y="493">P5</text>
+  <text class="pri-txt" x="668" y="494">决策树建议樱桃炸弹</text>
+  <text class="pri-note" x="802" y="494">接入 policy-tree.json · 查空盆/冷却/密度</text>
+
+  <rect x="628" y="507" width="438" height="39" rx="5" fill="#e8f3ee" stroke="#9ec4b8" stroke-width="1"/>
+  <rect x="634" y="518" width="26" height="16" rx="4" fill="#176a5b"/>
+  <text class="pri-num" x="647" y="530">P6</text>
+  <text class="pri-txt" x="668" y="523">开局铺阵 / 十炮维护</text>
+  <text class="pri-note" x="802" y="523">应急阳光闸门：R2 留 75 / R3+ 150 / W19 225</text>
+  <text class="pri-note" x="668" y="539" style="font-size:11px">第 27 局实证：十炮占中心格故 P5 触发 0 次；P2/P3 经位移表改瞄 197 发</text>
+
+  <!-- Action Execution Return Pill -->
+  <rect x="296" y="566" width="384" height="34" rx="17" fill="#d9efe6" stroke="#8fc7b4" stroke-width="1.2"/>
+  <text class="edge-lbl" x="488" y="588" style="font-size:12.5px">键鼠执行（live/input.mjs）：鼠标点击 / 卡槽快捷键</text>
+
+  <!-- Amber dashed arrow cleanly routed at x=724 (left of Band 2 right subtitle!) -->
+  <path class="line-amber" d="M724 238 V313"/>
+  <rect x="632" y="254" width="184" height="20" rx="10" fill="#fffaf0" stroke="#dfb976" stroke-width="1"/>
+  <text class="edge-amber" x="724" y="268">载入冻结 JSON（P2 / P3 / P5）</text>
+
+  <!-- Arrows inside Band 2 -->
+  <path class="line-teal" d="M264 365 H289"/>
+  <path class="line-teal" d="M439 426 V445"/>
+  <path class="line-teal" d="M582 372 H607"/>
+  <path class="line-teal" d="M582 496 H607"/>
+  <!-- Feedback loop from Priority Stack -> Execution Pill -> WASM -->
+  <path class="line-teal" d="M847 556 V583 H687"/>
+  <path class="line-teal" d="M296 583 H152 V417"/>
+  <text class="edge-lbl" x="224" y="574">每步单动作输入</text>
+
+  <!-- ==================== BAND 3: AUDIT, VERIFICATION & REPLAY ==================== -->
+  <rect x="24" y="636" width="1072" height="96" rx="12" fill="#edf2f0" stroke="#cbd9d3" stroke-width="1"/>
+  <text class="band-title" x="40" y="658">3. 独立核验与离线回放层（Audit &amp; Replay）</text>
+  <text class="band-sub" x="1080" y="658" text-anchor="end">与控制回路解耦 · 只读日志与原始录屏</text>
+
+  <rect class="box" x="40" y="670" width="320" height="48" rx="8"/>
+  <text class="card-title" x="54" y="691" style="font-size:13px">同步日志与 5× 录像采集</text>
+  <text class="card-body" x="54" y="708" style="font-size:11.5px">4 份 NDJSON + 1280×960 无声 H.264 成片</text>
+
+  <rect class="box" x="396" y="670" width="330" height="48" rx="8"/>
+  <text class="card-title" x="410" y="691" style="font-size:13px">Python 独立复算与逐帧画质核验</text>
+  <text class="card-body" x="410" y="708" style="font-size:11.5px">1,081 发瞄准 100% 一致 · 38,576 帧 SSIM 0.990</text>
+
+  <rect class="box" x="762" y="670" width="318" height="48" rx="8"/>
+  <text class="card-title" x="776" y="691" style="font-size:13px">Vue 策略回放页 &amp; 离线报告</text>
+  <text class="card-body" x="776" y="708" style="font-size:11.5px">dist/roof-replay.html · dist/design.html</text>
+
+  <!-- Vertical feed from Band 2 to Band 3 -->
+  <path class="line-slate" d="M200 614 V629"/>
+  <path class="line-slate" d="M360 694 H389"/>
+  <path class="line-slate" d="M726 694 H755"/>
 </svg>

@@ -233,7 +233,7 @@ try {
     assert.match(await page.locator('link[rel="icon"]').getAttribute('href'),/^data:image\/svg\+xml/)
     assert.equal(await page.locator('nav a').count(),await page.locator('article h2').count())
     const diagrams=page.locator('article .diagram')
-    const names=['system','learning']
+    const names=['system','learning','training']
     assert.equal(await diagrams.count(),names.length)
     const readme=readFileSync('README.md','utf8')
     for(const [i,name] of names.entries()){
@@ -263,7 +263,7 @@ try {
     assert.ok(page.url().endsWith('#s03'))
     if(existsSync('benchmarks/wasm-attempts.csv')){
       const rows=readFileSync('benchmarks/wasm-attempts.csv','utf8').trim().split('\n').slice(1)
-      await page.locator('nav a').nth(1).click()
+      await page.locator('nav a').nth(2).click()
       const bars=page.locator('.trials button')
       assert.equal(await bars.count(),rows.length)
       await page.locator('.trials').scrollIntoViewIfNeeded()

@@ -232,6 +232,33 @@ try {
     await page.goto(localFile('dist/design.html'))
     assert.match(await page.locator('link[rel="icon"]').getAttribute('href'),/^data:image\/svg\+xml/)
     assert.equal(await page.locator('nav a').count(),await page.locator('article h2').count())
+    const diagrams=page.locator('article .diagram')
+    const names=['system','learning']
+    assert.equal(await diagrams.count(),names.length)
+    const readme=readFileSync('README.md','utf8')
+    for(const [i,name] of names.entries()){
+      const file='docs/diagrams/'+name+'.svg'
+      assert.ok(readme.includes(']('+file+')'))
+      const figure=diagrams.nth(i)
+      const image=figure.locator('img')
+      assert.equal(await image.getAttribute('src'),'data:image/svg+xml;base64,'+readFileSync(file,'base64'))
+      assert.ok(await image.evaluate(img=>img.complete&&img.naturalWidth>0&&img.alt.length>0))
+      await figure.screenshot({path:'.build/check-report-'+name+'.png'})
+      await resized(375,850)
+      const fits=()=>figure.evaluate(el=>el.scrollWidth===el.clientWidth)
+      assert.ok(await fits())
+      const zoom=figure.locator('button')
+      await zoom.click()
+      assert.equal(await fits(),false)
+      await resized(320,760)
+      await page.emulateMedia({media:'print'})
+      assert.ok(await fits())
+      await page.emulateMedia({media:'screen'})
+      await zoom.press('Escape')
+      assert.ok(await fits())
+      await resized(1430,920)
+    }
+    console.log('Offline architecture diagrams, mobile zoom and print sizing OK')
     await page.locator('nav a').nth(2).click()
     assert.ok(page.url().endsWith('#s03'))
     if(existsSync('benchmarks/wasm-attempts.csv')){

@@ -2,11 +2,38 @@
 
 **Garden Hub WASM 屋顶无尽已完成 50 旗。** 第 27 局从 50 阳光、15 个空花盆开始，连续完成 25 轮、500 波，结算时有 10 门炮、5 辆清理车和 5,415 阳光。五倍速无声录像 `Videos/roof-50-flags-5x.mp4` 约 21 分 26 秒，含开局选卡和 24 次换卡。录像只保存在本机。
 
-[PvZ-Emulator](https://github.com/FinBird/PvZ-Emulator/tree/198b2155c88a92e7dc057180e2876f167b23aab9) 用于短局训练和策略对照。[Garden Hub](https://github.com/TakeshiKaneshivo/pvz-garden-hub/tree/0fff2b71bc482d18ea952a61b3661a03a76f5b7d) 的 Vue 工程提供回放，公开 WASM 游客局用于整局实测。这次采用规则控制器和从实机轨迹学到的位移模型，利用当前局结构化状态操作。1,081 发确认开炮里有 197 发的落点与静止目标假设不同。模拟器上训练的樱桃炸弹决策树给出 500 次建议，本局未实际触发。尚未训练端到端神经网络或在 EA 官方客户端验证。
+**这局 AI 用了什么？** 规则控制器决定先做哪件事，决策树建议樱桃炸弹的投放时机，分组中位数模型预测炮弹飞行期间敌人会走多远。两类模型都在开局前训练好。**第 27 局没有使用神经网络、PPO 或 GAN。** 控制器读取当前局的结构化状态，尚未在纯视觉条件或 EA 官方客户端验证。
 
 第 10 至 34 局共测试 21 个版本，每局从开局到结束固定策略。其中 1 局达标，另有 1 局到 49 旗。第 27 局使用 v1.13，当前的 v1.20 实测 47 旗。各局的出怪与控制器不同，这批开发记录不能估计某个固定版本的胜率。
 
 [技术方案](docs/design.md) · [数据格式与回执](docs/replay-format.md) · [逐旗成绩](benchmarks/wasm-flags.csv) · [逐波决策](benchmarks/wasm-decisions.csv) · [成片核验](benchmarks/wasm-video.json) · [25 局实测](benchmarks/wasm-attempts.csv) · [最后一轮对照](benchmarks/wasm-endings.csv) · [实战位移误差](benchmarks/wasm-forecast.csv)
+
+## 系统架构
+
+![模拟器短局训练决策树，历史 WASM 轨迹拟合位移表。规则控制器读状态、选动作、发送输入，再用下一次观测核对回执。](docs/diagrams/system.svg)
+
+[PvZ-Emulator](https://github.com/FinBird/PvZ-Emulator/tree/198b2155c88a92e7dc057180e2876f167b23aab9) 负责短局训练和同种子对照。[Garden Hub](https://github.com/TakeshiKaneshivo/pvz-garden-hub/tree/0fff2b71bc482d18ea952a61b3661a03a76f5b7d) 的 WASM 游客局负责整局实测，Vue 回放页展示已记录的结果。
+
+| 决策 | 算法逻辑 | 第 27 局的证据 |
+| --- | --- | --- |
+| [何时投樱桃炸弹](scripts/policy.py) | 每个种子比较 11 个时点与跳过，按多撑了多少帧训练深度至多 3 的树。[执行前](live/timing.mjs)再查空盆、冷却、阳光和目标密度。 | 500 波各有一次建议。十炮阵占用中心格，整局经该分支投放 0 次。 |
+| [炮弹瞄在哪里](scripts/lead.py) | 按类型、减速、位置和移动速度查 380 帧位移中位数。[常规炮击](live/lead.mjs)搜索威胁覆盖最大的落点，近身救场单独计算。 | 1,081 发已确认炮击中，197 发与假设目标静止时瞄准点不同。可在 [第 15 轮第 19 波](benchmarks/wasm-decisions.csv#L300) 看到横坐标从 388 调到 288。 |
+| [何时执行](https://github.com/YicongCao/PvZ-Roof-AI/blob/5105a2a7c6f04c0fc0e849f2b424758f1c2a0efc/live/policy.mjs#L113-L139) | 优先防守，再拾取、投放或补阵。每次最多发一个动作，下一次完整观测核对是否生效。 | 发出 1,082 次开炮指令，1,081 次确认炮已离开就绪状态。回执只证明发射，无法判定击杀。 |
+
+### 深度学习方案（待实验）
+
+先让模型处理局部补防。拟用**行为克隆**（BC）学习合法示范，再用**带动作掩码的近端策略优化**（PPO）在模拟器里按防守结果微调。选卡、拾取和炮击继续由规则负责。生成对抗网络（GAN）的判别器不能直接衡量守住了多少旗，暂不纳入训练。
+
+<details>
+<summary>查看网络结构、动作范围与评估方式</summary>
+
+![拟将最近四次观测送入共享全连接网络，分别输出动作分数和状态价值，经过行为克隆、带掩码 PPO 和独立盲测。](docs/diagrams/learning.svg)
+
+共享网络有两层，每层 128 个单元。策略头对 450 种投放、90 种铲除和等待共 541 个动作打分，屏蔽非法选项后再选择。价值头估计未来回报，帮助策略判断这次选择比预期好多少。冻结模型后，先用相同模拟种子和原策略比较，再用独立 WASM 整局检验 50 旗达标率。
+
+</details>
+
+[设计文档](docs/design.md) 第 2、3 节拆解实机决策和瞄准计算，第 5 节给出训练目标、奖励、动作掩码与对照实验。
 
 ## 在 Mac 上查看
 

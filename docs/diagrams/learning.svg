@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="506" viewBox="0 0 900 506" role="img" aria-labelledby="title desc" lang="zh-CN">
+  <title id="title">局部防守策略的深度学习方案，尚未训练</title>
+  <desc id="desc">最近四次结构化观测经过共享的两层全连接网络。策略头为 541 个候选动作打分，屏蔽非法动作后选择，价值头估计未来回报。先从合法示范做行为克隆，再在模拟器用带动作掩码的 PPO 微调，冻结后回到 WASM 盲测。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 8 4 0 8Z" fill="#5e6193"/>
+    </marker>
+    <style>
+      text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-size:19px;font-weight:600;fill:#2f345f;text-anchor:middle}
+      .section{text-anchor:start;font-size:21px}
+      .note{font-size:16px;font-weight:400;fill:#4f5476}
+      .box{fill:#fff;stroke:#cbcee4;stroke-width:1.5}
+      .line{fill:none;stroke:#5e6193;stroke-width:2;stroke-linejoin:round;marker-end:url(#arrow)}
+    </style>
+  </defs>
+  <rect width="900" height="506" rx="16" fill="#f2f3fa"/>
+  <text class="section" x="28" y="40">局部防守网络</text>
+  <rect x="644" y="15" width="230" height="34" rx="17" fill="#e1e3f5"/>
+  <text x="759" y="38" style="font-size:16px">待实验 · 未用于第 27 局</text>
+
+  <rect class="box" x="26" y="102" width="218" height="130" rx="10"/>
+  <text x="135" y="139">最近 4 次观测</text>
+  <text class="note" x="135" y="171">棋盘、分路威胁</text>
+  <text class="note" x="135" y="197">卡槽、阳光与波次</text>
+  <rect x="296" y="102" width="204" height="130" rx="10" fill="#414579"/>
+  <text x="398" y="139" style="fill:white">共享 MLP</text>
+  <text class="note" x="398" y="171" style="fill:#f0f1ff">两层全连接</text>
+  <text class="note" x="398" y="197" style="fill:#f0f1ff">每层 128 单元 · tanh</text>
+  <rect class="box" x="574" y="65" width="300" height="91" rx="10"/>
+  <rect class="box" x="574" y="178" width="300" height="91" rx="10"/>
+  <text x="724" y="101">策略头 · 541 个动作分数</text>
+  <text class="note" x="724" y="131">屏蔽非法动作，再算选择概率</text>
+  <text x="724" y="214">价值头 · 1 个标量 V(s)</text>
+  <text class="note" x="724" y="244">估计未来回报，用于计算优势</text>
+  <path class="line" d="M244 167H289"/>
+  <path class="line" d="M500 167H536V111H567"/>
+  <path class="line" d="M536 167V223H567"/>
+  <circle cx="536" cy="167" r="4" fill="#5e6193"/>
+
+  <path d="M26 292H874" stroke="#cbcee4"/>
+  <text class="section" x="28" y="331">训练与验证</text>
+  <g class="box">
+    <rect x="26" y="352" width="248" height="128" rx="10"/>
+    <rect x="326" y="352" width="248" height="128" rx="10"/>
+    <rect x="626" y="352" width="248" height="128" rx="10"/>
+  </g>
+  <text x="150" y="390">行为克隆 BC</text>
+  <text class="note" x="150" y="422">从合法示范学习动作</text>
+  <text class="note" x="150" y="448">初始化共享层和策略头</text>
+  <text x="450" y="390">带动作掩码的 PPO</text>
+  <text class="note" x="450" y="422">在模拟器采集新轨迹</text>
+  <text class="note" x="450" y="448">用奖励更新策略与价值</text>
+  <text x="750" y="390">冻结参数后评估</text>
+  <text class="note" x="750" y="422">同种子比较局部防守</text>
+  <text class="note" x="750" y="448">独立 WASM 整局盲测</text>
+  <path class="line" d="M274 416H319"/>
+  <path class="line" d="M574 416H619"/>
+</svg>

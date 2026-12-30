@@ -43,6 +43,11 @@ li{padding-left:3px;margin-top:12px}
 ol,ul{padding-left:21px}::marker{color:var(--sea)}
 strong{font-weight:640}p,li,td{overflow-wrap:anywhere}
 code{font:85% ui-monospace,monospace;background:#e7eee8;padding:.1em .25em;border-radius:4px;color:#224e49}
+.diagram{margin:20px 0;overflow-x:auto;border:1px solid var(--rule);border-radius:12px;break-inside:avoid}
+.diagram button{display:block;border:0;padding:0;width:100%;background:transparent;cursor:zoom-in}
+.diagram button:focus-visible{outline:3px solid #2165a3;outline-offset:-3px}
+.diagram img{display:block;width:100%;height:auto}
+@media screen{.diagram button[aria-pressed=true]{min-width:900px;cursor:zoom-out}}
 .table{overflow-x:auto;margin:22px 0 18px;border:1px solid var(--rule);border-radius:9px;background:#fffffc}
 table{font-size:14px;border-spacing:0;line-height:1.72;width:100%;min-width:535px}
 th,td{padding:11px 14px;text-align:left;vertical-align:top}
@@ -109,7 +114,7 @@ tr:nth-child(even){background:#f4f7f3}
  main.wrap{display:block;padding:12px 0}
  h1{font-size:25pt;padding:12px 0}
  h2,h3{break-after:avoid;margin-top:18px;padding-top:12px;font-size:14pt}
- .table{overflow:visible}
+ .diagram,.table{overflow:visible}
  table{min-width:0;font-size:9pt}
  th,td{padding:5px}
  tr{break-inside:avoid}
@@ -119,6 +124,13 @@ tr:nth-child(even){background:#f4f7f3}
  .duel{display:none}
 }
 """
+
+
+def embed_diagram(match):
+    name, alt = match.groups()
+    data = b64encode((ROOT/"docs/diagrams"/name).read_bytes()).decode("ascii")
+    return ('<figure class="diagram"><button type="button" aria-pressed="false" title="切换架构图大小">'
+            f'<img src="data:image/svg+xml;base64,{data}" alt="{alt}"></button></figure>')
 
 
 def round_index(waves):
@@ -198,6 +210,9 @@ def main():
                         "--cache", BUILD/"npm-cache", "--no-fund", "--no-audit", "marked@15.0.12"], check=True)
     src = ROOT/"docs/design.md"
     html = subprocess.check_output([cli, src], text=True)
+    html = re.sub(r'<p><img src="diagrams/([a-z0-9-]+\.svg)" alt="([^"]+)"></p>', embed_diagram, html)
+    if re.search(r'<img\s+src="(?!data:)', html):
+        raise ValueError("Design images must be embedded for offline reading")
     cover, body = html.split("<h2>", 1)
     items = []
     def heading(match):
@@ -237,6 +252,12 @@ function locate(){{
 }}
 addEventListener('scroll',locate,{{passive:true}})
 locate()
+for(const button of document.querySelectorAll('.diagram button')){{
+  button.onclick=()=>button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'))
+  button.onkeydown=event=>{{
+    if(event.key==='Escape')button.setAttribute('aria-pressed','false')
+  }}
+}}
 const trials=document.querySelector('.trials')
 if(trials){{
   const buttons=trials.querySelectorAll('button')
